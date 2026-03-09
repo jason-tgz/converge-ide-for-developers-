@@ -4,6 +4,21 @@ import { builtinTools } from './prompt/prompts.js';
 import { RawToolParamsObj } from './sendLLMMessageTypes.js';
 
 
+export type AskQuestionOption = {
+	id: string;
+	label: string;
+}
+
+export type AskQuestionItem = {
+	id: string;
+	prompt: string;
+	options: AskQuestionOption[];
+	allowMultiple: boolean;
+}
+
+export type AskQuestionResponses = Record<string, string | string[]>
+
+
 
 export type TerminalResolveReason = { type: 'timeout' } | { type: 'done', exitCode: number }
 
@@ -31,6 +46,9 @@ export const approvalTypeOfBuiltinToolName: Partial<{ [T in BuiltinToolName]?: '
 	'open_ssh_session': 'terminal',
 	'run_remote_command': 'terminal',
 	'close_ssh_session': 'terminal',
+	'write_remote_file': 'terminal',
+	'read_remote_file': 'terminal',
+	'copy_to_remote': 'terminal',
 	'review_pr_changes': 'terminal',
 }
 
@@ -61,15 +79,19 @@ export type BuiltinToolCallParams = {
 	'create_file_or_folder': { uri: URI, isFolder: boolean },
 	'delete_file_or_folder': { uri: URI, isRecursive: boolean, isFolder: boolean },
 	// ---
-	'run_command': { command: string; cwd: string | null, terminalId: string },
+	'run_command': { command: string; cwd: string | null, terminalId: string, timeoutSec: number | null },
 	'read_terminal': { terminalId: string },
 	'open_persistent_terminal': { cwd: string | null },
 	'run_persistent_command': { command: string; persistentTerminalId: string },
 	'kill_persistent_terminal': { persistentTerminalId: string },
 	'open_ssh_session': { host: string; username: string | null; port: number | null },
-	'run_remote_command': { sessionId: string; command: string; cwd: string | null; terminalId: string },
+	'run_remote_command': { sessionId: string; command: string; cwd: string | null; terminalId: string; timeoutSec: number | null },
 	'close_ssh_session': { sessionId: string },
+	'write_remote_file': { sessionId: string; remotePath: string; content: string; useSudo: boolean; terminalId: string },
+	'read_remote_file': { sessionId: string; remotePath: string; useSudo: boolean; maxLines: number; terminalId: string },
+	'copy_to_remote': { localPath: string; sessionId: string; remotePath: string; terminalId: string },
 	'review_pr_changes': { baseBranch: string | null, terminalId: string },
+	'ask_question': { questions: AskQuestionItem[] },
 }
 
 // RESULT OF TOOL CALL
@@ -95,7 +117,11 @@ export type BuiltinToolResultType = {
 	'open_ssh_session': { sessionId: string; target: string },
 	'run_remote_command': { result: string; resolveReason: TerminalResolveReason; target: string },
 	'close_ssh_session': {},
+	'write_remote_file': { result: string; resolveReason: TerminalResolveReason },
+	'read_remote_file': { result: string; resolveReason: TerminalResolveReason },
+	'copy_to_remote': { result: string; resolveReason: TerminalResolveReason },
 	'review_pr_changes': { findings: string; files: string[]; diffSummary: string },
+	'ask_question': { responses: AskQuestionResponses },
 }
 
 

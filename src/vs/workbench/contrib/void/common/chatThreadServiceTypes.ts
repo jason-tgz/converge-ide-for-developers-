@@ -1,5 +1,6 @@
 /*--------------------------------------------------------------------------------------
  *  Copyright 2025 Glass Devtools, Inc. All rights reserved.
+ *  Copyright 2025-2026 Benjamin Simkin. All rights reserved.
  *  Licensed under the Apache License, Version 2.0. See LICENSE.txt for more information.
  *--------------------------------------------------------------------------------------*/
 
@@ -32,6 +33,27 @@ export type DecorativeCanceledTool = {
 	name: ToolName;
 	mcpServerName: string | undefined; // the server name at the time of the call
 }
+
+export type PlanTodoItem = {
+	id: string;
+	content: string;
+	status: 'pending' | 'in_progress' | 'completed';
+}
+
+export type PlanData = {
+	overview: string;
+	todos: PlanTodoItem[];
+	filesToModify: string[];
+	hasDestructiveActions: boolean;
+	warnings: string[];
+}
+
+export type PlanMessage = {
+	role: 'plan';
+	plan: PlanData;
+	status: 'awaiting_approval' | 'approved' | 'rejected' | 'modified';
+}
+
 
 
 // checkpoints
@@ -67,6 +89,7 @@ export type ChatMessage =
 	| ToolMessage<ToolName>
 	| DecorativeCanceledTool
 	| CheckpointEntry
+	| PlanMessage
 
 
 // one of the square items that indicates a selection in a chat bubble

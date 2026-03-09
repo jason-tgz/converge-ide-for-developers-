@@ -1,5 +1,6 @@
 /*--------------------------------------------------------------------------------------
  *  Copyright 2025 Glass Devtools, Inc. All rights reserved.
+ *  Copyright 2025-2026 Benjamin Simkin. All rights reserved.
  *  Licensed under the Apache License, Version 2.0. See LICENSE.txt for more information.
  *--------------------------------------------------------------------------------------*/
 
@@ -23,7 +24,8 @@ import { ICommandService } from '../../../../../../../platform/commands/common/c
 import { WarningBox } from '../void-settings-tsx/WarningBox.js';
 import { getModelCapabilities, getIsReasoningEnabledState } from '../../../../common/modelCapabilities.js';
 import { AlertTriangle, File, Ban, Check, ChevronRight, Dot, FileIcon, Pencil, Undo, Undo2, X, Flag, Copy as CopyIcon, Info, CirclePlus, Ellipsis, CircleEllipsis, Folder, ALargeSmall, TypeOutline, Text } from 'lucide-react';
-import { ChatMessage, CheckpointEntry, StagingSelectionItem, ToolMessage } from '../../../../common/chatThreadServiceTypes.js';
+import { ChatMessage, CheckpointEntry, StagingSelectionItem, ToolMessage, PlanMessage, PlanData } from '../../../../common/chatThreadServiceTypes.js';
+import { AskQuestionItem, AskQuestionResponses } from '../../../../common/toolsServiceTypes.js';
 import { approvalTypeOfBuiltinToolName, BuiltinToolCallParams, BuiltinToolName, ToolName, LintErrorItem, ToolApprovalType, toolApprovalTypes } from '../../../../common/toolsServiceTypes.js';
 import { CopyButton, EditToolAcceptRejectButtonsHTML, IconShell1, JumpToFileButton, JumpToTerminalButton, StatusIndicator, StatusIndicatorForApplyButton, useApplyStreamState, useEditToolStreamState } from '../markdown/ApplyBlockHoverButtons.js';
 import { IsRunningType } from '../../../chatThreadService.js';
@@ -247,16 +249,18 @@ const ReasoningOptionSlider = ({ featureName }: { featureName: FeatureName }) =>
 
 
 
-const nameOfChatMode = {
+const nameOfChatMode: Record<ChatMode, string> = {
 	'normal': 'Chat',
 	'gather': 'Gather',
 	'agent': 'Agent',
+	'plan': 'Plan',
 }
 
-const detailOfChatMode = {
+const detailOfChatMode: Record<ChatMode, string> = {
 	'normal': 'Normal chat',
 	'gather': 'Reads files, but can\'t edit',
 	'agent': 'Edits files and uses tools',
+	'plan': 'Research, plan, then execute',
 }
 
 
@@ -266,7 +270,7 @@ const ChatModeDropdown = ({ className }: { className: string }) => {
 	const voidSettingsService = accessor.get('IVoidSettingsService')
 	const settingsState = useSettingsState()
 
-	const options: ChatMode[] = useMemo(() => ['normal', 'gather', 'agent'], [])
+	const options: ChatMode[] = useMemo(() => ['normal', 'gather', 'agent', 'plan'], [])
 
 	const onChangeOption = useCallback((newVal: ChatMode) => {
 		voidSettingsService.setGlobalSetting('chatMode', newVal)
@@ -286,6 +290,184 @@ const ChatModeDropdown = ({ className }: { className: string }) => {
 }
 
 
+// =============== Plan Card Component ===============
+
+const PlanCard = ({ planMessage, threadId }: { planMessage: PlanMessage, threadId: string }) => {
+	const accessor = useAccessor()
+	const chatThreadService = accessor.get('IChatThreadService')
+	const { plan, status } = planMessage
+
+	const isAwaitingApproval = status === 'awaiting_approval'
+
+	return (
+		<div className="my-2 rounded-lg border border-void-border-2 bg-void-bg-2 overflow-hidden">
+			{/* Header */}
+			<div className="px-3 py-2 border-b border-void-border-2 flex items-center justify-between">
+				<span className="text-sm font-medium text-void-fg-1">
+					{status === 'approved' ? 'Plan (Approved)' :
+						status === 'rejected' ? 'Plan (Rejected)' :
+							status === 'modified' ? 'Plan (Modified)' : 'Proposed Plan'}
+				</span>
+				{status === 'approved' && <Check className="w-4 h-4 text-green-500" />}
+				{status === 'rejected' && <X className="w-4 h-4 text-red-500" />}
+			</div>
+
+			{/* Overview */}
+			<div className="px-3 py-2">
+				<p className="text-sm text-void-fg-2">{plan.overview}</p>
+			</div>
+
+			{/* Todos */}
+			{plan.todos.length > 0 && (
+				<div className="px-3 py-2 border-t border-void-border-2">
+					<p className="text-xs font-medium text-void-fg-3 mb-1">Tasks</p>
+					<ul className="space-y-1">
+						{plan.todos.map((todo, i) => (
+							<li key={todo.id} className="flex items-start gap-2 text-sm text-void-fg-2">
+								<span className="flex-shrink-0 mt-0.5">
+									{todo.status === 'completed' ? <Check className="w-3.5 h-3.5 text-green-500" /> :
+										todo.status === 'in_progress' ? <Dot className="w-3.5 h-3.5 text-blue-500 animate-pulse" /> :
+											<span className="inline-block w-3.5 h-3.5 rounded-full border border-void-border-2" />}
+								</span>
+								<span className={todo.status === 'completed' ? 'line-through opacity-60' : ''}>{todo.content}</span>
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
+
+			{/* Files */}
+			{plan.filesToModify.length > 0 && (
+				<div className="px-3 py-2 border-t border-void-border-2">
+					<p className="text-xs font-medium text-void-fg-3 mb-1">Files to modify</p>
+					<div className="flex flex-wrap gap-1">
+						{plan.filesToModify.map((f, i) => (
+							<span key={i} className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-void-bg-1 text-void-fg-3 border border-void-border-2">
+								<File className="w-3 h-3" />{f.split('/').pop()}
+							</span>
+						))}
+					</div>
+				</div>
+			)}
+
+			{/* Warnings */}
+			{plan.warnings.length > 0 && (
+				<div className="px-3 py-2 border-t border-void-border-2 bg-yellow-500/5">
+					{plan.warnings.map((w, i) => (
+						<div key={i} className="flex items-start gap-2 text-xs text-yellow-600">
+							<AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+							<span>{w}</span>
+						</div>
+					))}
+				</div>
+			)}
+
+			{/* Approve/Reject Buttons */}
+			{isAwaitingApproval && (
+				<div className="px-3 py-2 border-t border-void-border-2 flex gap-2">
+					<button
+						onClick={() => chatThreadService.approvePlan(threadId)}
+						className="flex-1 py-1.5 px-3 text-sm rounded flex items-center justify-center gap-1.5"
+						style={{
+							background: acceptAllBg,
+							border: `1px solid ${acceptBorder}`,
+							color: buttonTextColor,
+							fontSize: buttonFontSize,
+						}}
+					>
+						<Check className="w-3.5 h-3.5" /> Approve & Execute
+					</button>
+					<button
+						onClick={() => chatThreadService.rejectPlan(threadId)}
+						className="flex-1 py-1.5 px-3 text-sm rounded flex items-center justify-center gap-1.5"
+						style={{
+							background: rejectAllBg,
+							border: `1px solid ${rejectBorder}`,
+							color: buttonTextColor,
+							fontSize: buttonFontSize,
+						}}
+					>
+						<X className="w-3.5 h-3.5" /> Reject
+					</button>
+				</div>
+			)}
+		</div>
+	)
+}
+
+
+// =============== Ask Question Component ===============
+
+const AskQuestionCard = ({ questions, onSubmit }: { questions: AskQuestionItem[], onSubmit: (responses: AskQuestionResponses) => void }) => {
+	const [selections, setSelections] = useState<Record<string, string | string[]>>({})
+
+	const handleSelect = useCallback((questionId: string, optionId: string, allowMultiple: boolean) => {
+		setSelections(prev => {
+			if (allowMultiple) {
+				const current = (prev[questionId] as string[] | undefined) || []
+				const newVal = current.includes(optionId)
+					? current.filter(id => id !== optionId)
+					: [...current, optionId]
+				return { ...prev, [questionId]: newVal }
+			} else {
+				return { ...prev, [questionId]: optionId }
+			}
+		})
+	}, [])
+
+	const allAnswered = questions.every(q => {
+		const sel = selections[q.id]
+		return sel !== undefined && (Array.isArray(sel) ? sel.length > 0 : sel !== '')
+	})
+
+	return (
+		<div className="my-2 rounded-lg border border-void-border-2 bg-void-bg-2 overflow-hidden">
+			{questions.map((q, qi) => (
+				<div key={q.id} className={`px-3 py-2 ${qi > 0 ? 'border-t border-void-border-2' : ''}`}>
+					<p className="text-sm font-medium text-void-fg-1 mb-2">{q.prompt}</p>
+					{q.allowMultiple && <p className="text-xs text-void-fg-3 mb-1.5">Select all that apply</p>}
+					<div className="flex flex-wrap gap-1.5">
+						{q.options.map(opt => {
+							const isSelected = q.allowMultiple
+								? ((selections[q.id] as string[] | undefined) || []).includes(opt.id)
+								: selections[q.id] === opt.id
+							return (
+								<button
+									key={opt.id}
+									onClick={() => handleSelect(q.id, opt.id, q.allowMultiple)}
+									className={`px-2.5 py-1 text-sm rounded-md border transition-colors cursor-pointer
+										${isSelected
+											? 'border-blue-500 bg-blue-500/15 text-blue-400'
+											: 'border-void-border-2 bg-void-bg-1 text-void-fg-2 hover:border-void-fg-3 hover:bg-void-bg-3'
+										}`}
+								>
+									{opt.label}
+								</button>
+							)
+						})}
+					</div>
+				</div>
+			))}
+
+			<div className="px-3 py-2 border-t border-void-border-2">
+				<button
+					onClick={() => onSubmit(selections)}
+					disabled={!allAnswered}
+					className={`w-full py-1.5 px-3 text-sm rounded flex items-center justify-center gap-1.5 transition-opacity
+						${allAnswered ? 'opacity-100' : 'opacity-40 cursor-not-allowed'}`}
+					style={{
+						background: acceptAllBg,
+						border: `1px solid ${acceptBorder}`,
+						color: buttonTextColor,
+						fontSize: buttonFontSize,
+					}}
+				>
+					<Check className="w-3.5 h-3.5" /> Submit
+				</button>
+			</div>
+		</div>
+	)
+}
 
 
 
@@ -1421,10 +1603,14 @@ const titleOfBuiltinToolName = {
 	'open_ssh_session': { done: 'Opened SSH session', proposed: 'Open SSH session', running: loadingTitleWrapper('Opening SSH session') },
 	'run_remote_command': { done: 'Ran remote command', proposed: 'Run remote command', running: loadingTitleWrapper('Running remote command') },
 	'close_ssh_session': { done: 'Closed SSH session', proposed: 'Close SSH session', running: loadingTitleWrapper('Closing SSH session') },
+	'write_remote_file': { done: 'Wrote remote file', proposed: 'Write remote file', running: loadingTitleWrapper('Writing remote file') },
+	'read_remote_file': { done: 'Read remote file', proposed: 'Read remote file', running: loadingTitleWrapper('Reading remote file') },
+	'copy_to_remote': { done: 'Copied to remote', proposed: 'Copy to remote', running: loadingTitleWrapper('Copying to remote') },
 	'review_pr_changes': { done: 'Reviewed PR changes', proposed: 'Review PR changes', running: loadingTitleWrapper('Reviewing PR changes') },
 
 	'read_lint_errors': { done: `Read lint errors`, proposed: 'Read lint errors', running: loadingTitleWrapper('Reading lint errors') },
 	'search_in_file': { done: 'Searched in file', proposed: 'Search in file', running: loadingTitleWrapper('Searching in file') },
+	'ask_question': { done: 'Asked question', proposed: 'Ask question', running: loadingTitleWrapper('Asking question') },
 } as const satisfies Record<BuiltinToolName, { done: any, proposed: any, running: any }>
 
 
@@ -1960,7 +2146,7 @@ const GenericBuiltinToolWrapper = ({ toolMessage }: WrapperProps<BuiltinToolName
 
 type ResultWrapper<T extends ToolName> = (props: WrapperProps<T>) => React.ReactNode
 
-const builtinToolNameToComponent: { [T in BuiltinToolName]: { resultWrapper: ResultWrapper<T>, } } = {
+const builtinToolNameToComponent: Partial<{ [T in BuiltinToolName]: { resultWrapper: ResultWrapper<T>, } }> = {
 	'read_file': {
 		resultWrapper: ({ toolMessage }) => {
 			const accessor = useAccessor()
@@ -2491,6 +2677,36 @@ const builtinToolNameToComponent: { [T in BuiltinToolName]: { resultWrapper: Res
 			return <ToolHeaderWrapper {...componentParams} />
 		},
 	},
+	'ask_question': {
+		resultWrapper: ({ toolMessage, threadId }) => {
+			const accessor = useAccessor()
+			const chatThreadService = accessor.get('IChatThreadService')
+
+			const title = getTitle(toolMessage)
+			const componentParams: ToolHeaderParams = { title, desc1: 'Interactive question', isError: false, icon: null, isRejected: toolMessage.type === 'rejected' }
+
+			if (toolMessage.type === 'tool_request' || toolMessage.type === 'running_now') {
+				const questions = (toolMessage.params as BuiltinToolCallParams['ask_question'])?.questions
+				if (questions && questions.length > 0) {
+					componentParams.children = <AskQuestionCard
+						questions={questions}
+						onSubmit={(responses) => chatThreadService.submitQuestionResponses(threadId, responses)}
+					/>
+				}
+			} else if (toolMessage.type === 'success') {
+				const result = toolMessage.result as { responses: Record<string, string | string[]> }
+				componentParams.children = <div className="text-sm text-void-fg-2 px-2 py-1">
+					{Object.entries(result.responses).map(([qId, ans]) => (
+						<div key={qId} className="mb-1">
+							<span className="text-void-fg-3">{qId}:</span> {Array.isArray(ans) ? ans.join(', ') : ans}
+						</div>
+					))}
+				</div>
+			}
+
+			return <ToolHeaderWrapper {...componentParams} />
+		},
+	},
 };
 
 
@@ -2620,6 +2836,12 @@ const _ChatBubble = ({ threadId, chatMessage, currCheckpointIdx, isCommitted, me
 			isCheckpointGhost={isCheckpointGhost}
 			threadIsRunning={!!chatIsRunning}
 		/>
+	}
+
+	else if (role === 'plan') {
+		return <div className={`${isCheckpointGhost ? 'opacity-50' : ''}`}>
+			<PlanCard planMessage={chatMessage} threadId={threadId} />
+		</div>
 	}
 
 }

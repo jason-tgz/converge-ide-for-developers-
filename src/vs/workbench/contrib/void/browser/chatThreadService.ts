@@ -1,5 +1,6 @@
 /*--------------------------------------------------------------------------------------
  *  Copyright 2025 Glass Devtools, Inc. All rights reserved.
+ *  Copyright 2025-2026 Benjamin Simkin. All rights reserved.
  *  Licensed under the Apache License, Version 2.0. See LICENSE.txt for more information.
  *--------------------------------------------------------------------------------------*/
 
@@ -16,11 +17,11 @@ import { AnthropicReasoning, getErrorMessage, RawToolCallObj, RawToolParamsObj }
 import { generateUuid } from '../../../../base/common/uuid.js';
 import { FeatureName, ModelSelection, ModelSelectionOptions } from '../common/voidSettingsTypes.js';
 import { IVoidSettingsService } from '../common/voidSettingsService.js';
-import { approvalTypeOfBuiltinToolName, BuiltinToolCallParams, BuiltinToolResultType, ToolApprovalType, ToolCallParams, ToolName, ToolResult } from '../common/toolsServiceTypes.js';
+import { approvalTypeOfBuiltinToolName, AskQuestionResponses, BuiltinToolCallParams, BuiltinToolResultType, ToolApprovalType, ToolCallParams, ToolName, ToolResult } from '../common/toolsServiceTypes.js';
 import { IToolsService } from './toolsService.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { ILanguageFeaturesService } from '../../../../editor/common/services/languageFeatures.js';
-import { ChatMessage, CheckpointEntry, CodespanLocationLink, StagingSelectionItem, ToolMessage } from '../common/chatThreadServiceTypes.js';
+import { ChatMessage, CheckpointEntry, CodespanLocationLink, PlanData, PlanTodoItem, PlanMessage, StagingSelectionItem, ToolMessage } from '../common/chatThreadServiceTypes.js';
 import { Position } from '../../../../editor/common/core/position.js';
 import { IMetricsService } from '../common/metricsService.js';
 import { shorten } from '../../../../base/common/labels.js';
@@ -157,6 +158,8 @@ export type IsRunningType =
 	| 'LLM' // the LLM is currently streaming
 	| 'tool' // whether a tool is currently running
 	| 'awaiting_user' // awaiting user call
+	| 'awaiting_plan_approval' // plan has been generated, waiting for user to approve/reject/modify
+	| 'awaiting_question_response' // ask_question tool is waiting for user to answer interactive questions
 	| 'idle' // nothing is running now, but the chat should still appear like it's going (used in-between calls)
 	| undefined
 
@@ -285,6 +288,11 @@ export interface IChatThreadService {
 	// approve/reject
 	approveLatestToolRequest(threadId: string): void;
 	rejectLatestToolRequest(threadId: string): void;
+
+	// plan mode
+	approvePlan(threadId: string): void;
+	rejectPlan(threadId: string): void;
+	submitQuestionResponses(threadId: string, responses: AskQuestionResponses): void;
 
 	// jump to history
 	jumpToCheckpointBeforeMessageIdx(opts: { threadId: string, messageIdx: number, jumpToUserModified: boolean }): void;
@@ -721,10 +729,19 @@ class ChatThreadService extends Disposable implements IChatThreadService {
 
 			let errorMessage = getErrorMessage(error)
 			if (toolName === 'edit_file') {
-				errorMessage += '\n\nRecovery tips: read the target file again, generate fewer search/replace blocks, keep exact whitespace/indentation matches, and retry with only the smallest necessary edits.'
+				errorMessage += '\n\nRecovery tips: read the target file again, generate fewer search/replace blocks, keep exact whitespace/indentation matches, and retry with only the smallest necessary edits. If this is a shell script, config file, or file with special characters ($, backticks, quotes, pipes), switch to run_command with sed -i instead. For files outside the workspace, always use sed via run_command. Do NOT attempt edit_file more than twice on the same file.'
 			}
 			if (toolName === 'rewrite_file') {
-				errorMessage += '\n\nRecovery tips: read the file first, then rewrite the full file content in one pass and ensure all required imports/exports remain present.'
+				errorMessage += '\n\nRecovery tips: read the file first, then rewrite the full file content in one pass and ensure all required imports/exports remain present. For files outside the workspace, use run_command with a heredoc: cat <<\'EOF\' > <file>'
+			}
+			if (toolName === 'create_file_or_folder') {
+				errorMessage += '\n\nRecovery tips: the path may not exist or may be read-only. Run pwd and echo $HOME to discover the real workspace path, then retry with an absolute path under the workspace or home directory. Do NOT ask the user for a path -- discover it yourself.'
+			}
+			if (toolName === 'run_command' || toolName === 'run_remote_command') {
+				errorMessage += '\n\nRecovery tips: check if the command exists (which <cmd>), verify the cwd exists (ls <cwd>), and check permissions. Use read_terminal to inspect full output. Try an alternative approach if this command failed.'
+			}
+			if (toolName === 'read_file') {
+				errorMessage += '\n\nRecovery tips: verify the file path exists with run_command: ls <path>. If the path was guessed, search for the real file first. For files outside the workspace, use run_command with cat instead.'
 			}
 			this._updateLatestTool(threadId, { role: 'tool', type: 'tool_error', params: toolParams, result: errorMessage, name: toolName, content: errorMessage, id: toolId, rawParams: opts.unvalidatedToolParams, mcpServerName })
 			return {}
@@ -797,8 +814,17 @@ class ChatThreadService extends Disposable implements IChatThreadService {
 		// _runToolCall does not need setStreamState({idle}) before it, but it needs it after it. (handles its own setStreamState)
 
 		// above just defines helpers, below starts the actual function
-		const { chatMode } = this._settingsService.state.globalSettings // should not change as we loop even if user changes it, so it goes here
+		let { chatMode } = this._settingsService.state.globalSettings // should not change as we loop even if user changes it, so it goes here
 		const { overridesOfModel } = this._settingsService.state
+
+		// If plan mode and a plan has been approved, switch to agent mode for execution
+		if (chatMode === 'plan') {
+			const thread = this.state.allThreads[threadId]
+			const hasApprovedPlan = thread?.messages.some(m => m.role === 'plan' && m.status === 'approved')
+			if (hasApprovedPlan) {
+				chatMode = 'agent'
+			}
+		}
 
 		let nMessagesSent = 0
 		let shouldSendAnotherMessage = true
@@ -926,7 +952,18 @@ class ChatThreadService extends Disposable implements IChatThreadService {
 				// llm res success
 				const { toolCall, info } = llmRes
 
-				this._addMessageToThread(threadId, { role: 'assistant', displayContent: info.fullText, reasoning: info.fullReasoning, anthropicReasoning: info.anthropicReasoning })
+				// In plan mode, check if the assistant output contains a <plan> block
+				const extractedPlan = chatMode === 'plan' ? this._extractPlanFromText(info.fullText) : null
+				const displayText = extractedPlan ? info.fullText.replace(/<plan>[\s\S]*<\/plan>/, '').trim() : info.fullText
+
+				this._addMessageToThread(threadId, { role: 'assistant', displayContent: displayText, reasoning: info.fullReasoning, anthropicReasoning: info.anthropicReasoning })
+
+				if (extractedPlan) {
+					this._addMessageToThread(threadId, { role: 'plan', plan: extractedPlan, status: 'awaiting_approval' })
+					isRunningWhenEnd = 'awaiting_plan_approval'
+					shouldSendAnotherMessage = false
+					break // exit attempts loop, wait for user
+				}
 
 				this._setStreamState(threadId, { isRunning: 'idle', interrupt: 'not_needed' }) // just decorative for clarity
 
@@ -957,6 +994,75 @@ class ChatThreadService extends Disposable implements IChatThreadService {
 
 		// capture number of messages sent
 		this._metricsService.capture('Agent Loop Done', { nMessagesSent, chatMode })
+	}
+
+
+	private _extractPlanFromText(text: string): PlanData | null {
+		const planMatch = text.match(/<plan>([\s\S]*?)<\/plan>/)
+		if (!planMatch) return null
+		const planXml = planMatch[1]
+
+		const overview = planXml.match(/<overview>([\s\S]*?)<\/overview>/)?.[1]?.trim() || ''
+		if (!overview) return null
+
+		const todos: PlanTodoItem[] = []
+		const todoRegex = /<todo\s+id="([^"]*)">([\s\S]*?)<\/todo>/g
+		let todoMatch
+		while ((todoMatch = todoRegex.exec(planXml)) !== null) {
+			todos.push({ id: todoMatch[1], content: todoMatch[2].trim(), status: 'pending' })
+		}
+
+		const files: string[] = []
+		const fileRegex = /<file>([\s\S]*?)<\/file>/g
+		let fileMatch
+		while ((fileMatch = fileRegex.exec(planXml)) !== null) {
+			files.push(fileMatch[1].trim())
+		}
+
+		const warnings: string[] = []
+		const warningRegex = /<warning>([\s\S]*?)<\/warning>/g
+		let warningMatch
+		while ((warningMatch = warningRegex.exec(planXml)) !== null) {
+			warnings.push(warningMatch[1].trim())
+		}
+
+		const hasDestructiveActions = warnings.length > 0 || /<destructive/i.test(planXml)
+
+		return { overview, todos, filesToModify: files, hasDestructiveActions, warnings }
+	}
+
+
+	approvePlan(threadId: string) {
+		const thread = this.state.allThreads[threadId]
+		if (!thread) return
+
+		const planIdx = thread.messages.findLastIndex(m => m.role === 'plan')
+		if (planIdx === -1) return
+
+		const planMsg = thread.messages[planIdx] as PlanMessage
+		this._editMessageInThread(threadId, planIdx, { ...planMsg, status: 'approved' })
+
+		// Re-enter the send loop; the plan context is already in the thread history.
+		// The display message is short; the LLM sees the full plan in the system prompt.
+		this._addUserMessageAndStreamResponse({ userMessage: 'Plan approved. Please execute the plan above step by step.', threadId })
+	}
+
+	rejectPlan(threadId: string) {
+		const thread = this.state.allThreads[threadId]
+		if (!thread) return
+
+		const planIdx = thread.messages.findLastIndex(m => m.role === 'plan')
+		if (planIdx === -1) return
+
+		const planMsg = thread.messages[planIdx] as PlanMessage
+		this._editMessageInThread(threadId, planIdx, { ...planMsg, status: 'rejected' })
+		this._setStreamState(threadId, undefined)
+		this._addUserCheckpoint({ threadId })
+	}
+
+	submitQuestionResponses(_threadId: string, responses: AskQuestionResponses) {
+		// Resolve the pending promise in the tools service, which unblocks _runToolCall
+		this._toolsService.resolveQuestionResponses(responses)
 	}
 
 

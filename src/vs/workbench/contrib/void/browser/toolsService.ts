@@ -8,7 +8,7 @@ import { QueryBuilder } from '../../../services/search/common/queryBuilder.js'
 import { ISearchService } from '../../../services/search/common/search.js'
 import { IEditCodeService } from './editCodeServiceInterface.js'
 import { ITerminalToolService } from './terminalToolService.js'
-import { LintErrorItem, BuiltinToolCallParams, BuiltinToolResultType, BuiltinToolName } from '../common/toolsServiceTypes.js'
+import { LintErrorItem, BuiltinToolCallParams, BuiltinToolResultType, BuiltinToolName, AskQuestionItem } from '../common/toolsServiceTypes.js'
 import { IVoidModelService } from '../common/voidModelService.js'
 import { EndOfLinePreference } from '../../../../editor/common/model.js'
 import { IVoidCommandBarService } from './voidCommandBarService.js'
@@ -38,11 +38,38 @@ const validateStr = (argName: string, value: unknown) => {
 	return value
 }
 
+const PLACEHOLDER_PATTERNS = [
+	/\b(your-username|<username>|\/your-username)\b/i,
+	/\/(Users|home)\/your-username\b/i,
+	/\b(your-server|your-domain|your-host|your-ip)\b/i,
+	/\b(YOUR_PASSWORD|YOUR_API_KEY|YOUR_TOKEN|YOUR_SECRET)\b/i,
+	/\bexample\.(com|org|net)\b/i,
+	/\b\d{1,3}\.x{1,3}\.\d{1,3}\.x{1,3}\b/i,
+	/\bxxx\.xxx\.xxx\.xxx\b/i,
+]
+
+const DANGEROUS_COMMAND_PATTERNS = [
+	{ pattern: /\brm\s+(-rf?|--recursive)\s+\/\s*$/i, msg: 'Destructive command: rm -rf / will wipe the entire filesystem. Use a specific subdirectory.' },
+	{ pattern: /\brm\s+(-rf?|--recursive)\s+\/\*\s*$/i, msg: 'Destructive command: rm -rf /* will wipe the entire filesystem.' },
+	{ pattern: /\bdd\s+if=.*\bof=\/dev\/(sd|nvme|vd|hd)[a-z]\b/i, msg: 'Destructive command: dd to a block device will overwrite the disk.' },
+	{ pattern: /\bmkfs\b/i, msg: 'Destructive command: mkfs will format a disk. This requires explicit user confirmation.' },
+]
+
 const validateCommandString = (value: unknown) => {
 	const command = validateStr('command', value).trim()
 	if (!command) throw new Error('Invalid LLM output format: command cannot be empty.')
 	if (command.length > 4000) throw new Error('Invalid LLM output format: command is too long.')
 	if (command.includes('\0')) throw new Error('Invalid LLM output format: command contains invalid null byte.')
+	for (const pat of PLACEHOLDER_PATTERNS) {
+		if (pat.test(command)) {
+			throw new Error(`Invalid command contains placeholder text (matched: ${pat}). Discover the real environment first with: whoami; echo $HOME; pwd; ls; cat /etc/os-release.`)
+		}
+	}
+	for (const { pattern, msg } of DANGEROUS_COMMAND_PATTERNS) {
+		if (pattern.test(command)) {
+			throw new Error(msg)
+		}
+	}
 	return command
 }
 
@@ -66,18 +93,35 @@ const normalizeSegmentForNonInteractive = (segment: string) => {
 	let normalized = segment.trim()
 	if (!normalized) return normalized
 
-	// Known interactive full-screen programs should not be used in agent command flows.
+	// Block fully interactive commands with no non-interactive equivalent
 	if (/^(vim|nvim|nano|less|more|man|top|htop|watch|tmux|screen)\b/i.test(normalized)) {
 		throw new Error(`Interactive command "${normalized.split(/\s+/)[0]}" is not allowed here. Use a non-interactive alternative.`)
 	}
 	if (/^\s*sftp\b/i.test(normalized) && !/\s-b\s+/i.test(normalized)) {
 		throw new Error('sftp must run in batch mode. Use "sftp -b <batch_file>" for non-interactive execution.')
 	}
+	if (/\bmysql_secure_installation\b/i.test(normalized)) {
+		throw new Error('mysql_secure_installation is fully interactive. Use SQL commands instead: mysql -e "ALTER USER \'root\'@\'localhost\' IDENTIFIED BY \'password\';"')
+	}
+	if (/^\s*passwd\b/i.test(normalized) && !/\s--stdin\b/i.test(normalized)) {
+		throw new Error('passwd is interactive. Use non-interactive alternative: echo "user:password" | chpasswd')
+	}
+	if (/^\s*crontab\s+-e\b/i.test(normalized)) {
+		throw new Error('crontab -e opens an editor. Use "crontab <file>" or pipe from stdin: echo "* * * * * cmd" | crontab -')
+	}
+	if (/^\s*ssh-copy-id\b/i.test(normalized)) {
+		throw new Error('ssh-copy-id is interactive. Use: cat ~/.ssh/key.pub | ssh user@host "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"')
+	}
 
 	normalized = ensureSshFlags(normalized)
 	normalized = ensureScpFlags(normalized)
 
-	// Package manager/installers: make common operations non-interactive.
+	// apt/dpkg: prepend DEBIAN_FRONTEND=noninteractive
+	if (/\b(apt|apt-get|dpkg)\b/i.test(normalized) && !/DEBIAN_FRONTEND/i.test(normalized)) {
+		normalized = `DEBIAN_FRONTEND=noninteractive ${normalized}`
+	}
+
+	// Package manager/installers: make common operations non-interactive
 	if (/\bapt(-get)?\s+(install|remove|upgrade|dist-upgrade)\b/i.test(normalized) && !/\s(-y|--yes)\b/i.test(normalized)) normalized += ' -y'
 	if (/\b(dnf|yum)\s+(install|remove|update|upgrade)\b/i.test(normalized) && !/\s(-y|--assumeyes)\b/i.test(normalized)) normalized += ' -y'
 	if (/\bzypper\s+(install|remove|update|up)\b/i.test(normalized) && !/\s(-n|--non-interactive)\b/i.test(normalized)) normalized += ' -n'
@@ -86,6 +130,33 @@ const normalizeSegmentForNonInteractive = (segment: string) => {
 	if (/\bnpm\s+init\b/i.test(normalized) && !/\s(-y|--yes)\b/i.test(normalized)) normalized += ' -y'
 	if (/\byarn\s+init\b/i.test(normalized) && !/\s(-y|--yes)\b/i.test(normalized)) normalized += ' -y'
 	if (/\bpnpm\s+init\b/i.test(normalized) && !/\s(-y|--yes)\b/i.test(normalized)) normalized += ' -y'
+
+	// rsync: add --progress to keep output flowing (avoids inactivity timeout)
+	if (/^\s*rsync\b/i.test(normalized) && !/\s--progress\b/i.test(normalized) && !/\s-q\b/i.test(normalized)) normalized = normalized.replace(/^(\s*rsync)/, '$1 --progress')
+
+	// curl: add -fsSL if no explicit flags
+	if (/^\s*curl\s/i.test(normalized) && !/\s-[a-zA-Z]*[fsSLvVoOI]/i.test(normalized)) normalized = normalized.replace(/^(\s*curl)/, '$1 -fsSL')
+
+	// wget: add -q if no verbosity flag
+	if (/^\s*wget\s/i.test(normalized) && !/\s-(q|v|-verbose|-quiet)\b/i.test(normalized)) normalized = normalized.replace(/^(\s*wget)/, '$1 -q')
+
+	// certbot: add --non-interactive --agree-tos
+	if (/\bcertbot\b/i.test(normalized) && !/--non-interactive\b/i.test(normalized)) normalized = normalized.replace(/\bcertbot\b/, 'certbot --non-interactive --agree-tos')
+
+	// adduser: add --disabled-password --gecos ""
+	if (/^\s*adduser\s/i.test(normalized) && !/--disabled-password\b/i.test(normalized) && !/--system\b/i.test(normalized)) normalized = normalized.replace(/^(\s*adduser)/, '$1 --disabled-password --gecos ""')
+
+	// ssh-keygen: add -N "" (empty passphrase) if no -N flag
+	if (/^\s*ssh-keygen\b/i.test(normalized) && !/\s-N\s/i.test(normalized)) normalized = normalized.replace(/^(\s*ssh-keygen)/, '$1 -N ""')
+
+	// docker run: add -d if no detach/interactive flag (prevent stdin grab)
+	if (/^\s*(sudo\s+)?docker\s+run\b/i.test(normalized) && !/\s(-d|--detach|-it|--interactive|-i\s)\b/i.test(normalized)) normalized = normalized.replace(/\bdocker\s+run\b/, 'docker run -d')
+
+	// docker compose up: add -d if no detach flag
+	if (/^\s*(sudo\s+)?docker[\s-]compose\s+up\b/i.test(normalized) && !/\s(-d|--detach)\b/i.test(normalized)) normalized = normalized.replace(/\bup\b/, 'up -d')
+
+	// sudo: add -n (non-interactive, fail instead of prompting) if no -S/-n flag and not piped
+	if (/^\s*sudo\s/i.test(normalized) && !/\s(-n|-S|--stdin)\b/i.test(normalized) && !/\|\s*sudo\b/i.test(normalized)) normalized = normalized.replace(/^(\s*sudo)/, '$1 -n')
 
 	return normalized
 }
@@ -108,6 +179,11 @@ const normalizeCommandForNonInteractiveOps = (command: string) => {
 const validateURI = (uriStr: unknown) => {
 	if (uriStr === null) throw new Error(`Invalid LLM output: uri was null.`)
 	if (typeof uriStr !== 'string') throw new Error(`Invalid LLM output format: Provided uri must be a string, but it's a(n) ${typeof uriStr}. Full value: ${JSON.stringify(uriStr)}.`)
+	for (const pat of PLACEHOLDER_PATTERNS) {
+		if (pat.test(uriStr)) {
+			throw new Error(`Invalid URI contains placeholder text (matched: ${pat}). Use a real absolute path discovered from the environment with: whoami; echo $HOME; pwd.`)
+		}
+	}
 
 	// Check if it's already a full URI with scheme (e.g., vscode-remote://, file://, etc.)
 	// Look for :// pattern which indicates a scheme is present
@@ -203,6 +279,7 @@ export interface IToolsService {
 	validateParams: ValidateBuiltinParams;
 	callTool: CallBuiltinTool;
 	stringOfResult: BuiltinToolResultToString;
+	resolveQuestionResponses(responses: import('../common/toolsServiceTypes.js').AskQuestionResponses): void;
 }
 
 export const IToolsService = createDecorator<IToolsService>('ToolsService');
@@ -214,6 +291,15 @@ export class ToolsService implements IToolsService {
 	public validateParams: ValidateBuiltinParams;
 	public callTool: CallBuiltinTool;
 	public stringOfResult: BuiltinToolResultToString;
+
+	private _pendingQuestionResolver: ((responses: import('../common/toolsServiceTypes.js').AskQuestionResponses) => void) | null = null;
+
+	resolveQuestionResponses(responses: import('../common/toolsServiceTypes.js').AskQuestionResponses) {
+		if (this._pendingQuestionResolver) {
+			this._pendingQuestionResolver(responses)
+			this._pendingQuestionResolver = null
+		}
+	}
 
 	constructor(
 		@IFileService fileService: IFileService,
@@ -345,7 +431,9 @@ export class ToolsService implements IToolsService {
 				const command = normalizeCommandForNonInteractiveOps(validateCommandString(commandUnknown))
 				const cwd = validateOptionalStr('cwd', cwdUnknown)
 				const terminalId = generateUuid()
-				return { command, cwd, terminalId }
+				const rawTimeout = validateNumber(params.timeout_sec, { default: null })
+				const timeoutSec = rawTimeout !== null ? Math.min(Math.max(rawTimeout, 1), 300) : null
+				return { command, cwd, terminalId, timeoutSec }
 			},
 			read_terminal: (params: RawToolParamsObj) => {
 				const { terminal_id: terminalIdUnknown } = params
@@ -380,16 +468,61 @@ export class ToolsService implements IToolsService {
 				const command = normalizeCommandForNonInteractiveOps(validateCommandString(params.command));
 				const cwd = validateOptionalStr('cwd', params.cwd);
 				const terminalId = generateUuid();
-				return { sessionId, command, cwd, terminalId };
+				const rawTimeout = validateNumber(params.timeout_sec, { default: null })
+				const timeoutSec = rawTimeout !== null ? Math.min(Math.max(rawTimeout, 1), 300) : null
+				return { sessionId, command, cwd, terminalId, timeoutSec };
 			},
 			close_ssh_session: (params: RawToolParamsObj) => {
 				const sessionId = validateStr('session_id', params.session_id).trim();
 				return { sessionId };
 			},
+			write_remote_file: (params: RawToolParamsObj) => {
+				const sessionId = validateStr('session_id', params.session_id).trim();
+				const remotePath = validateStr('remote_path', params.remote_path).trim();
+				const content = validateStr('content', params.content);
+				if (content.length > 65536) throw new Error('Content exceeds 64KB limit. Use copy_to_remote for larger files.')
+				const useSudo = params.use_sudo === true || params.use_sudo === 'true'
+				const terminalId = generateUuid();
+				return { sessionId, remotePath, content, useSudo, terminalId };
+			},
+			read_remote_file: (params: RawToolParamsObj) => {
+				const sessionId = validateStr('session_id', params.session_id).trim();
+				const remotePath = validateStr('remote_path', params.remote_path).trim();
+				const useSudo = params.use_sudo === true || params.use_sudo === 'true'
+				const maxLines = validateNumber(params.max_lines, { default: 500 }) ?? 500
+				const terminalId = generateUuid();
+				return { sessionId, remotePath, useSudo, maxLines, terminalId };
+			},
+			copy_to_remote: (params: RawToolParamsObj) => {
+				const localPath = validateStr('local_path', params.local_path).trim();
+				const sessionId = validateStr('session_id', params.session_id).trim();
+				const remotePath = validateStr('remote_path', params.remote_path).trim();
+				const terminalId = generateUuid();
+				return { localPath, sessionId, remotePath, terminalId };
+			},
 			review_pr_changes: (params: RawToolParamsObj) => {
 				const baseBranch = validateOptionalStr('base_branch', params.base_branch);
 				const terminalId = generateUuid();
 				return { baseBranch, terminalId };
+			},
+			ask_question: (params: RawToolParamsObj) => {
+				let questionsRaw = params.questions
+				if (typeof questionsRaw === 'string') {
+					try { questionsRaw = JSON.parse(questionsRaw) } catch { throw new Error('ask_question: questions must be a valid JSON array.') }
+				}
+				if (!Array.isArray(questionsRaw) || questionsRaw.length === 0) throw new Error('ask_question: questions must be a non-empty array.')
+				const questions: AskQuestionItem[] = questionsRaw.map((q: any) => {
+					if (!q.id || !q.prompt || !Array.isArray(q.options) || q.options.length < 2) {
+						throw new Error(`ask_question: each question needs id, prompt, and at least 2 options. Got: ${JSON.stringify(q)}`)
+					}
+					return {
+						id: String(q.id),
+						prompt: String(q.prompt),
+						options: q.options.map((o: any) => ({ id: String(o.id), label: String(o.label) })),
+						allowMultiple: q.allow_multiple === true || q.allow_multiple === 'true',
+					}
+				})
+				return { questions };
 			},
 
 		}
@@ -546,8 +679,8 @@ export class ToolsService implements IToolsService {
 				return { result: lintErrorsPromise }
 			},
 			// ---
-			run_command: async ({ command, cwd, terminalId }) => {
-				const { resPromise, interrupt } = await this.terminalToolService.runCommand(command, { type: 'temporary', cwd, terminalId })
+			run_command: async ({ command, cwd, terminalId, timeoutSec }) => {
+				const { resPromise, interrupt } = await this.terminalToolService.runCommand(command, { type: 'temporary', cwd, terminalId }, timeoutSec ? { inactivityTimeoutSec: timeoutSec } : undefined)
 				return { result: resPromise, interruptTool: interrupt }
 			},
 			read_terminal: async ({ terminalId }) => {
@@ -572,7 +705,7 @@ export class ToolsService implements IToolsService {
 				this.remoteExecutionService.ensureRemoteAllowed(session);
 				return { result: { sessionId: session.sessionId, target: this.remoteExecutionService.sshTarget(session) } };
 			},
-			run_remote_command: async ({ sessionId, command, cwd, terminalId }) => {
+			run_remote_command: async ({ sessionId, command, cwd, terminalId, timeoutSec }) => {
 				const session = this.remoteExecutionService.getSession(sessionId);
 				if (!session) throw new Error(`Remote session "${sessionId}" was not found.`);
 				this.remoteExecutionService.ensureRemoteAllowed(session);
@@ -583,7 +716,7 @@ export class ToolsService implements IToolsService {
 				// Force SSH calls to be non-interactive so agent runs fail fast instead of hanging on prompts.
 				const nonInteractiveOpts = '-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10';
 				const sshCommand = `ssh ${nonInteractiveOpts} ${portPart}${shellEscapeSingle(target)} ${shellEscapeSingle(remoteCommand)}`;
-				const { resPromise, interrupt } = await this.terminalToolService.runCommand(sshCommand, { type: 'temporary', cwd: null, terminalId });
+				const { resPromise, interrupt } = await this.terminalToolService.runCommand(sshCommand, { type: 'temporary', cwd: null, terminalId }, timeoutSec ? { inactivityTimeoutSec: timeoutSec } : undefined);
 				return {
 					result: resPromise.then(res => ({ ...res, target })),
 					interruptTool: interrupt
@@ -592,6 +725,41 @@ export class ToolsService implements IToolsService {
 			close_ssh_session: async ({ sessionId }) => {
 				this.remoteExecutionService.closeSession(sessionId);
 				return { result: {} };
+			},
+			write_remote_file: async ({ sessionId, remotePath, content, useSudo, terminalId }) => {
+				const session = this.remoteExecutionService.getSession(sessionId);
+				if (!session) throw new Error(`Remote session "${sessionId}" was not found.`);
+				this.remoteExecutionService.ensureRemoteAllowed(session);
+				const target = this.remoteExecutionService.sshTarget(session);
+				const portPart = session.port ? `-p ${session.port} ` : '';
+				const nonInteractiveOpts = '-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10';
+				const b64 = Buffer.from(content, 'utf-8').toString('base64');
+				const teeCmd = useSudo ? `sudo -n tee ${shellEscapeSingle(remotePath)}` : `tee ${shellEscapeSingle(remotePath)}`;
+				const sshCommand = `echo ${shellEscapeSingle(b64)} | ssh ${nonInteractiveOpts} ${portPart}${shellEscapeSingle(target)} "base64 -d | ${teeCmd} > /dev/null"`;
+				const { resPromise, interrupt } = await this.terminalToolService.runCommand(sshCommand, { type: 'temporary', cwd: null, terminalId });
+				return { result: resPromise, interruptTool: interrupt };
+			},
+			read_remote_file: async ({ sessionId, remotePath, useSudo, maxLines, terminalId }) => {
+				const session = this.remoteExecutionService.getSession(sessionId);
+				if (!session) throw new Error(`Remote session "${sessionId}" was not found.`);
+				this.remoteExecutionService.ensureRemoteAllowed(session);
+				const target = this.remoteExecutionService.sshTarget(session);
+				const portPart = session.port ? `-p ${session.port} ` : '';
+				const nonInteractiveOpts = '-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10';
+				const catCmd = useSudo ? `sudo -n head -n ${maxLines} ${shellEscapeSingle(remotePath)}` : `head -n ${maxLines} ${shellEscapeSingle(remotePath)}`;
+				const sshCommand = `ssh ${nonInteractiveOpts} ${portPart}${shellEscapeSingle(target)} ${shellEscapeSingle(catCmd)}`;
+				const { resPromise, interrupt } = await this.terminalToolService.runCommand(sshCommand, { type: 'temporary', cwd: null, terminalId });
+				return { result: resPromise, interruptTool: interrupt };
+			},
+			copy_to_remote: async ({ localPath, sessionId, remotePath, terminalId }) => {
+				const session = this.remoteExecutionService.getSession(sessionId);
+				if (!session) throw new Error(`Remote session "${sessionId}" was not found.`);
+				this.remoteExecutionService.ensureRemoteAllowed(session);
+				const target = this.remoteExecutionService.sshTarget(session);
+				const portPart = session.port ? `-P ${session.port} ` : '';
+				const scpCommand = `scp -B -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 ${portPart}${shellEscapeSingle(localPath)} ${shellEscapeSingle(target)}:${shellEscapeSingle(remotePath)}`;
+				const { resPromise, interrupt } = await this.terminalToolService.runCommand(scpCommand, { type: 'temporary', cwd: null, terminalId });
+				return { result: resPromise, interruptTool: interrupt };
 			},
 			review_pr_changes: async ({ baseBranch, terminalId }) => {
 				const base = (baseBranch ?? 'main').trim() || 'main';
@@ -612,6 +780,12 @@ export class ToolsService implements IToolsService {
 					return { findings, files, diffSummary: diffPart.slice(0, 8000) || '(no diff output)', resolveReason };
 				});
 				return { result, interruptTool: interrupt };
+			},
+			ask_question: async ({ questions }) => {
+				const resultPromise = new Promise<{ responses: import('../common/toolsServiceTypes.js').AskQuestionResponses }>((resolve) => {
+					this._pendingQuestionResolver = (responses) => resolve({ responses })
+				})
+				return { result: resultPromise };
 			},
 		}
 
@@ -708,13 +882,11 @@ export class ToolsService implements IToolsService {
 			},
 			run_command: (params, result) => {
 				const { resolveReason, result: result_, } = result
-				// success
 				if (resolveReason.type === 'done') {
 					return `${result_}\n(exit code ${resolveReason.exitCode})${params.terminalId ? `\nterminal_id: ${params.terminalId}` : ''}`
 				}
-				// normal command
 				if (resolveReason.type === 'timeout') {
-					return `${result_}\nTerminal command ran, but was automatically killed by convergeIDE after ${MAX_TERMINAL_INACTIVE_TIME}s of inactivity and did not finish successfully. To try with more time, open a persistent terminal and run the command there.\nterminal_id: ${params.terminalId}`
+					return `${result_}\nCommand timed out after ${MAX_TERMINAL_INACTIVE_TIME}s of no new output, but the process is still running (NOT killed). Use read_terminal with terminal_id: ${params.terminalId} to check progress. Poll every 10-15s until you see completion. Do NOT re-run the same command.`
 				}
 				throw new Error(`Unexpected internal error: Terminal command did not resolve with a valid reason.`)
 			},
@@ -725,13 +897,11 @@ export class ToolsService implements IToolsService {
 			run_persistent_command: (params, result) => {
 				const { resolveReason, result: result_, } = result
 				const { persistentTerminalId } = params
-				// success
 				if (resolveReason.type === 'done') {
 					return `${result_}\n(exit code ${resolveReason.exitCode})`
 				}
-				// bg command
 				if (resolveReason.type === 'timeout') {
-					return `${result_}\nTerminal command is running in terminal ${persistentTerminalId}. The given outputs are the results after ${MAX_TERMINAL_BG_COMMAND_TIME} seconds.`
+					return `${result_}\nCommand is still running in persistent terminal ${persistentTerminalId}. Output shown is from the first ${MAX_TERMINAL_BG_COMMAND_TIME}s. Use read_terminal to poll for more output.`
 				}
 				throw new Error(`Unexpected internal error: Terminal command did not resolve with a valid reason.`)
 			},
@@ -752,9 +922,32 @@ export class ToolsService implements IToolsService {
 			close_ssh_session: (params, _result) => {
 				return `Closed SSH session "${params.sessionId}".`;
 			},
+			write_remote_file: (params, result) => {
+				if (result.resolveReason.type === 'done' && result.resolveReason.exitCode === 0) {
+					return `Successfully wrote ${params.content.length} bytes to ${params.remotePath} on remote host.`
+				}
+				return `write_remote_file result:\n${result.result}\nterminal_id: ${params.terminalId}`
+			},
+			read_remote_file: (params, result) => {
+				if (result.resolveReason.type === 'done' && result.resolveReason.exitCode === 0) {
+					return `Contents of ${params.remotePath}:\n${result.result}`
+				}
+				return `read_remote_file error:\n${result.result}\nterminal_id: ${params.terminalId}`
+			},
+			copy_to_remote: (params, result) => {
+				if (result.resolveReason.type === 'done' && result.resolveReason.exitCode === 0) {
+					return `Successfully copied ${params.localPath} to ${params.remotePath} on remote host.`
+				}
+				return `copy_to_remote result:\n${result.result}\nterminal_id: ${params.terminalId}`
+			},
 			review_pr_changes: (_params, result) => {
 				const filesPreview = result.files.slice(0, 20).join('\n');
 				return `PR review findings:\n${result.findings}\n\nChanged files:\n${filesPreview || '(none)'}\n\nDiff excerpt:\n${result.diffSummary}`;
+			},
+			ask_question: (_params, result) => {
+				const entries = Object.entries(result.responses);
+				if (entries.length === 0) return 'The user has not yet responded to the questions.';
+				return 'User responses:\n' + entries.map(([qId, ans]) => `- ${qId}: ${Array.isArray(ans) ? ans.join(', ') : ans}`).join('\n');
 			},
 		}
 

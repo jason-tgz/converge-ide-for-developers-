@@ -1,11 +1,11 @@
 {
-  "name": "code-oss-dev",
+  "name": "converge-ide",
   "version": "1.99.3",
   "distro": "21c8d8ea1e46d97c5639a7cabda6c0e063cc8dd5",
   "author": {
-    "name": "Microsoft Corporation"
+    "name": "Benjamin Simkin"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "main": "./out/main.js",
   "type": "module",
   "private": true,
@@ -273,10 +273,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/microsoft/vscode.git"
+    "url": "https://github.com/bensimkin/converge.git"
   },
   "bugs": {
-    "url": "https://github.com/microsoft/vscode/issues"
+    "url": "https://github.com/bensimkin/converge/issues"
   },
   "optionalDependencies": {
     "windows-foreground-love": "0.5.0"

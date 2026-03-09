@@ -586,6 +586,16 @@ class ConvertToLLMMessageService extends Disposable implements IConvertToLLMMess
 		for (const m of chatMessages) {
 			if (m.role === 'checkpoint') continue
 			if (m.role === 'interrupted_streaming_tool') continue
+			if (m.role === 'plan') {
+				// Convert plan messages to assistant messages so the LLM has context about the plan
+				const planText = `[Plan ${m.status}]\nOverview: ${m.plan.overview}\nTasks:\n${m.plan.todos.map((t, i) => `${i + 1}. [${t.status}] ${t.content}`).join('\n')}${m.plan.filesToModify.length > 0 ? `\nFiles: ${m.plan.filesToModify.join(', ')}` : ''}${m.plan.warnings.length > 0 ? `\nWarnings: ${m.plan.warnings.join('; ')}` : ''}`
+				simpleLLMMessages.push({
+					role: 'assistant',
+					content: planText,
+					anthropicReasoning: null,
+				})
+				continue
+			}
 			if (m.role === 'assistant') {
 				simpleLLMMessages.push({
 					role: m.role,

@@ -1,5 +1,6 @@
 /*--------------------------------------------------------------------------------------
  *  Copyright 2025 Glass Devtools, Inc. All rights reserved.
+ *  Copyright 2025-2026 Benjamin Simkin. All rights reserved.
  *  Licensed under the Apache License, Version 2.0. See LICENSE.txt for more information.
  *--------------------------------------------------------------------------------------*/
 
@@ -24,8 +25,8 @@ export interface ITerminalToolService {
 	listPersistentTerminalIds(): string[];
 	runCommand(command: string, opts:
 		| { type: 'persistent', persistentTerminalId: string }
-		| { type: 'temporary', cwd: string | null, terminalId: string }
-		// | { type: 'apply', terminalId: string }
+		| { type: 'temporary', cwd: string | null, terminalId: string },
+		overrides?: { inactivityTimeoutSec?: number }
 	): Promise<{ interrupt: () => void; resPromise: Promise<{ result: string, resolveReason: TerminalResolveReason }> }>;
 
 	focusPersistentTerminal(terminalId: string): Promise<void>
@@ -261,7 +262,7 @@ export class TerminalToolService extends Disposable implements ITerminalToolServ
 		return capability ?? undefined
 	}
 
-	runCommand: ITerminalToolService['runCommand'] = async (command, params) => {
+	runCommand: ITerminalToolService['runCommand'] = async (command, params, overrides) => {
 		await this.terminalService.whenConnected;
 
 		const { type } = params
@@ -318,31 +319,30 @@ export class TerminalToolService extends Disposable implements ITerminalToolServ
 			// send the command now that listeners are attached
 			await terminal.sendText(command, true)
 
-			const waitUntilInterrupt = isPersistent ?
-				// timeout after X seconds
-				new Promise<void>((res) => {
-					setTimeout(() => {
+		const effectiveInactivityTimeout = overrides?.inactivityTimeoutSec ?? (isPersistent ? MAX_TERMINAL_BG_COMMAND_TIME : MAX_TERMINAL_INACTIVE_TIME)
+
+		const waitUntilInterrupt = isPersistent ?
+			new Promise<void>((res) => {
+				setTimeout(() => {
+					resolveReason = { type: 'timeout' };
+					res()
+				}, effectiveInactivityTimeout * 1000)
+			})
+			: new Promise<void>(res => {
+				let globalTimeoutId: ReturnType<typeof setTimeout>;
+				const resetTimer = () => {
+					clearTimeout(globalTimeoutId);
+					globalTimeoutId = setTimeout(() => {
+						if (resolveReason) return
 						resolveReason = { type: 'timeout' };
-						res()
-					}, MAX_TERMINAL_BG_COMMAND_TIME * 1000)
-				})
-				// inactivity-based timeout
-				: new Promise<void>(res => {
-					let globalTimeoutId: ReturnType<typeof setTimeout>;
-					const resetTimer = () => {
-						clearTimeout(globalTimeoutId);
-						globalTimeoutId = setTimeout(() => {
-							if (resolveReason) return
+						res();
+					}, effectiveInactivityTimeout * 1000);
+				};
 
-							resolveReason = { type: 'timeout' };
-							res();
-						}, MAX_TERMINAL_INACTIVE_TIME * 1000);
-					};
-
-					const dTimeout = terminal.onData(() => { resetTimer(); });
-					disposables.push(dTimeout, toDisposable(() => clearTimeout(globalTimeoutId)));
-					resetTimer();
-				})
+				const dTimeout = terminal.onData(() => { resetTimer(); });
+				disposables.push(dTimeout, toDisposable(() => clearTimeout(globalTimeoutId)));
+				resetTimer();
+			})
 
 			// wait for result
 			await Promise.any([waitUntilDone, waitUntilInterrupt])

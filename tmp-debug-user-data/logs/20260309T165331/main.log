@@ -1,0 +1,150 @@
+2026-03-09 16:53:31.453 [trace] PolicyConfiguration#initialize
+2026-03-09 16:53:31.453 [trace] PolicyConfiguration#updatePolicyDefinitions ["update.mode","update.channel","update.showReleaseNotes","http.useLocalProxyConfiguration","http.electronFetch","http.proxy","http.proxyStrictSSL","http.proxyKerberosServicePrincipal","http.noProxy","http.proxyAuthorization","http.proxySupport","http.systemCertificates","http.experimental.systemCertificatesV2","http.fetchAdditionalSupport","telemetry.telemetryLevel","telemetry.feedback.enabled","telemetry.enableTelemetry"]
+2026-03-09 16:53:31.453 [trace] NativePolicyService#_updatePolicyDefinitions - Found 3 policy definitions
+2026-03-09 16:53:31.453 [trace] [File Watcher (node.js)] Request to start watching: /Users/benjaminsimkin/repos/void/tmp-debug-user-data/User (excludes: <none>, includes: <all>, filter: <none>, correlationId: <none>),/Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/settings.json (excludes: <none>, includes: <all>, filter: <none>, correlationId: <none>)
+2026-03-09 16:53:31.453 [trace] [File Watcher (node.js)] ignoring a path for watching who's stat info failed to resolve: /Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/settings.json (error: Error: ENOENT: no such file or directory, stat '/Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/settings.json')
+2026-03-09 16:53:31.453 [trace] [File Watcher (node.js)] starting fs.watchFile() on /Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/settings.json (correlationId: undefined)
+2026-03-09 16:53:31.453 [trace] NativePolicyService#_onDidPolicyChange - Updated policy values: {}
+2026-03-09 16:53:31.453 [trace] PolicyConfiguration#update ["update.mode","telemetry.telemetryLevel","telemetry.feedback.enabled"]
+2026-03-09 16:53:31.453 [trace] PolicyConfiguration#updatePolicyDefinitions ["update.enableWindowsBackgroundUpdates"]
+2026-03-09 16:53:31.453 [trace] PolicyConfiguration#update []
+2026-03-09 16:53:31.453 [debug] Starting VS Code
+2026-03-09 16:53:31.453 [debug] from: /Users/benjaminsimkin/repos/VSCode-darwin-arm64/convergeIDE.app/Contents/Resources/app
+2026-03-09 16:53:31.453 [debug] args: {"_":[],"diff":false,"merge":false,"add":false,"remove":false,"goto":false,"new-window":false,"reuse-window":false,"wait":false,"user-data-dir":"/Users/benjaminsimkin/repos/void/tmp-debug-user-data","help":false,"list-extensions":false,"show-versions":false,"pre-release":false,"update-extensions":false,"version":false,"verbose":true,"status":false,"prof-startup":false,"no-cached-data":false,"prof-v8-extensions":false,"disable-extensions":false,"disable-lcd-text":false,"disable-gpu":false,"disable-chromium-sandbox":false,"sandbox":false,"telemetry":false,"debugRenderer":false,"enable-smoke-test-driver":false,"logExtensionHostCommunication":false,"skip-release-notes":false,"skip-welcome":false,"disable-telemetry":false,"disable-updates":false,"use-inmemory-secretstorage":false,"disable-workspace-trust":false,"disable-crash-reporter":false,"skip-add-to-recently-opened":false,"open-url":false,"file-write":false,"file-chmod":false,"force":false,"do-not-sync":false,"do-not-include-pack-dependencies":false,"trace":false,"trace-memory-infra":false,"preserve-env":false,"force-user-env":false,"force-disable-user-env":false,"open-devtools":false,"disable-gpu-sandbox":false,"__enable-file-policy":false,"enable-coi":false,"no-proxy-server":false,"no-sandbox":false,"nolazy":false,"force-renderer-accessibility":false,"ignore-certificate-errors":false,"allow-insecure-localhost":false,"disable-dev-shm-usage":false,"profile-temp":false,"logsPath":"/Users/benjaminsimkin/repos/void/tmp-debug-user-data/logs/20260309T165331"}
+2026-03-09 16:53:31.453 [trace] Resolving machine identifier...
+2026-03-09 16:53:31.453 [trace] [File Watcher (node.js)] Started watching: '/Users/benjaminsimkin/repos/void/tmp-debug-user-data/User'
+2026-03-09 16:53:31.454 [trace] Resolved machine identifier: 7bcefe2c6272853a979130e84e80970ca52846c4f1240dd0f2da1e892bd26e29
+2026-03-09 16:53:31.454 [trace] Main->SharedProcess#connect
+2026-03-09 16:53:31.455 [trace] PolicyConfiguration#updatePolicyDefinitions ["terminal.integrated.automationProfile.linux","terminal.integrated.automationProfile.osx","terminal.integrated.automationProfile.windows","terminal.integrated.profiles.windows","terminal.integrated.profiles.osx","terminal.integrated.profiles.linux","terminal.integrated.useWslProfiles","terminal.integrated.inheritEnv","terminal.integrated.persistentSessionScrollback","terminal.integrated.showLinkHover","terminal.integrated.ignoreProcessNames"]
+2026-03-09 16:53:31.455 [trace] PolicyConfiguration#updatePolicyDefinitions ["terminal.integrated.defaultProfile.linux","terminal.integrated.defaultProfile.osx","terminal.integrated.defaultProfile.windows"]
+2026-03-09 16:53:31.460 [trace] PolicyConfiguration#update []
+2026-03-09 16:53:31.460 [trace] PolicyConfiguration#update []
+2026-03-09 16:53:31.461 [trace] StorageMainService: creating application storage
+2026-03-09 16:53:31.463 [trace] ElectronURLListener: waiting for window to be ready to handle URLs...
+2026-03-09 16:53:31.463 [trace] lifecycle (main): phase changed (value: 2)
+2026-03-09 16:53:31.463 [trace] windowsManager#open
+2026-03-09 16:53:31.463 [trace] windowsManager#open pathsToOpen [{}]
+2026-03-09 16:53:31.463 [trace] windowsManager#doOpenEmpty {"restore":false,"forceNewWindow":false}
+2026-03-09 16:53:31.464 [trace] IPC Object URL: Registered new channel vscode:a2ac4e01-0d41-42bf-80b1-ad4a2899f0e0.
+2026-03-09 16:53:31.464 [trace] window#validateWindowState: validating window state on 3 display(s) {"width":1200,"height":800,"mode":1,"x":680,"y":320,"hasDefaultState":true}
+2026-03-09 16:53:31.464 [trace] window#validateWindowState: multi-monitor working area {"x":0,"y":30,"width":2560,"height":1410}
+2026-03-09 16:53:31.464 [trace] window#ctor: using window state {"width":1200,"height":800,"mode":1,"x":680,"y":320,"hasDefaultState":true}
+2026-03-09 16:53:31.517 [trace] window#load: attempt to load window (id: 1)
+2026-03-09 16:53:31.521 [trace] windowsManager#open used window count 1 (workspacesToOpen: 0, foldersToOpen: 0, emptyToRestore: 0, maybeOpenEmptyWindow: true)
+2026-03-09 16:53:31.521 [trace] lifecycle (main): phase changed (value: 3)
+2026-03-09 16:53:31.521 [trace] resolveShellEnv(): running (macOS/Linux)
+2026-03-09 16:53:31.521 [trace] getUnixShellEnvironment#runAsNode undefined
+2026-03-09 16:53:31.521 [trace] getUnixShellEnvironment#noAttach undefined
+2026-03-09 16:53:31.521 [trace] getUnixShellEnvironment#env {"COMMAND_MODE":"unix2003","CURSOR_EXTENSION_HOST_ROLE":"agent-exec","CURSOR_TRACE_ID":"a5e8e39136584ae9a0705205ab96b569","CURSOR_WORKSPACE_LABEL":"void","HOME":"/Users/benjaminsimkin","HOMEBREW_CELLAR":"/opt/homebrew/Cellar","HOMEBREW_PREFIX":"/opt/homebrew","HOMEBREW_REPOSITORY":"/opt/homebrew","INFOPATH":"/opt/homebrew/share/info:/opt/homebrew/share/info:","LANG":"C.UTF-8","LOGNAME":"benjaminsimkin","MACH_PORT_RENDEZVOUS_PEER_VALDATION":"0","MallocNanoZone":"0","OLDPWD":"/","OSLogRateLimit":"64","PATH":"/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/opt/pmk/env/global/bin","PWD":"/Users/benjaminsimkin/repos/void","SHELL":"/bin/zsh","SHLVL":"1","SSH_AUTH_SOCK":"/private/tmp/com.apple.launchd.vdku3d72MB/Listeners","TMPDIR":"/var/folders/k2/6f7tvr3j3mz4cv8716tppcnc0000gn/T/","USER":"benjaminsimkin","VSCODE_CODE_CACHE_PATH":"/Users/benjaminsimkin/repos/void/tmp-debug-user-data/CachedData/8f38651730b806e87a7dffc00b0a65a824b51ba2","VSCODE_CRASH_REPORTER_PROCESS_TYPE":"extensionHost","VSCODE_CWD":"/","VSCODE_ESM_ENTRYPOINT":"vs/workbench/api/node/extensionHostProcess","VSCODE_HANDLES_UNCAUGHT_ERRORS":"true","VSCODE_IPC_HOOK":"/Users/benjaminsimkin/repos/void/tmp-debug-user-data/1.99-main.sock","VSCODE_NLS_CONFIG":"{\"userLocale\":\"en-gb\",\"osLocale\":\"en-au\",\"resolvedLanguage\":\"en\",\"defaultMessagesFile\":\"/Users/benjaminsimkin/repos/VSCode-darwin-arm64/convergeIDE.app/Contents/Resources/app/out/nls.messages.json\",\"locale\":\"en-gb\",\"availableLanguages\":{}}","VSCODE_PID":"57537","VSCODE_PROCESS_TITLE":"extension-host (agent-exec) void [5-21]","XPC_FLAGS":"0x0","XPC_SERVICE_NAME":"0","__CFBundleIdentifier":"com.todesktop.230313mzl4w4u92","__CF_USER_TEXT_ENCODING":"0x1F5:0:15","TERM":"dumb","NO_COLOR":"1","FORCE_COLOR":"0","_ZO_DOCTOR":"0","CURSOR_AGENT":"1","CI":"1","_":"/Users/benjaminsimkin/repos/VSCode-darwin-arm64/convergeIDE.app/Contents/MacOS/Electron","ORIGINAL_XDG_CURRENT_DESKTOP":"undefined","ELECTRON_RUN_AS_NODE":"1","ELECTRON_NO_ATTACH_CONSOLE":"1","VSCODE_RESOLVING_ENVIRONMENT":"1"}
+2026-03-09 16:53:31.522 [trace] getUnixShellEnvironment#shell /bin/zsh
+2026-03-09 16:53:31.522 [trace] getUnixShellEnvironment#spawn ["-i","-l","-c"] '/Users/benjaminsimkin/repos/VSCode-darwin-arm64/convergeIDE.app/Contents/MacOS/Electron'  -p '"619490226727" + JSON.stringify(process.env) + "619490226727"'
+2026-03-09 16:53:31.523 [info] update#setState disabled
+2026-03-09 16:53:31.523 [info] update#ctor - updates are disabled as there is no update URL
+2026-03-09 16:53:31.593 [trace] resolveShellEnv(): running (macOS/Linux)
+2026-03-09 16:53:31.635 [trace] getUnixShellEnvironment#raw 619490226727{"COMMAND_MODE":"unix2003","CURSOR_EXTENSION_HOST_ROLE":"agent-exec","CURSOR_TRACE_ID":"a5e8e39136584ae9a0705205ab96b569","CURSOR_WORKSPACE_LABEL":"void","HOME":"/Users/benjaminsimkin","HOMEBREW_CELLAR":"/opt/homebrew/Cellar","HOMEBREW_PREFIX":"/opt/homebrew","HOMEBREW_REPOSITORY":"/opt/homebrew","INFOPATH":"/opt/homebrew/share/info:/opt/homebrew/share/info:/opt/homebrew/share/info:","LANG":"C.UTF-8","LOGNAME":"benjaminsimkin","MACH_PORT_RENDEZVOUS_PEER_VALDATION":"0","MallocNanoZone":"0","OLDPWD":"/Users/benjaminsimkin/repos/void","OSLogRateLimit":"64","PATH":"/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/opt/pmk/env/global/bin","PWD":"/Users/benjaminsimkin/repos/void","SHELL":"/bin/zsh","SHLVL":"1","SSH_AUTH_SOCK":"/private/tmp/com.apple.launchd.vdku3d72MB/Listeners","TMPDIR":"/var/folders/k2/6f7tvr3j3mz4cv8716tppcnc0000gn/T/","USER":"benjaminsimkin","VSCODE_CODE_CACHE_PATH":"/Users/benjaminsimkin/repos/void/tmp-debug-user-data/CachedData/8f38651730b806e87a7dffc00b0a65a824b51ba2","VSCODE_CRASH_REPORTER_PROCESS_TYPE":"extensionHost","VSCODE_CWD":"/","VSCODE_ESM_ENTRYPOINT":"vs/workbench/api/node/extensionHostProcess","VSCODE_HANDLES_UNCAUGHT_ERRORS":"true","VSCODE_IPC_HOOK":"/Users/benjaminsimkin/repos/void/tmp-debug-user-data/1.99-main.sock","VSCODE_NLS_CONFIG":"{\"userLocale\":\"en-gb\",\"osLocale\":\"en-au\",\"resolvedLanguage\":\"en\",\"defaultMessagesFile\":\"/Users/benjaminsimkin/repos/VSCode-darwin-arm64/convergeIDE.app/Contents/Resources/app/out/nls.messages.json\",\"locale\":\"en-gb\",\"availableLanguages\":{}}","VSCODE_PID":"57537","VSCODE_PROCESS_TITLE":"extension-host (agent-exec) void [5-21]","XPC_FLAGS":"0x0","XPC_SERVICE_NAME":"0","__CFBundleIdentifier":"com.todesktop.230313mzl4w4u92","__CF_USER_TEXT_ENCODING":"0x1F5:0:15","TERM":"dumb","NO_COLOR":"1","FORCE_COLOR":"0","_ZO_DOCTOR":"0","CURSOR_AGENT":"1","CI":"1","ORIGINAL_XDG_CURRENT_DESKTOP":"undefined","ELECTRON_RUN_AS_NODE":"1","ELECTRON_NO_ATTACH_CONSOLE":"1","VSCODE_RESOLVING_ENVIRONMENT":"1","_":"/Users/benjaminsimkin/repos/VSCode-darwin-arm64/convergeIDE.app/Contents/MacOS/Electron"}619490226727
+
+2026-03-09 16:53:31.636 [trace] getUnixShellEnvironment#result {"COMMAND_MODE":"unix2003","CURSOR_EXTENSION_HOST_ROLE":"agent-exec","CURSOR_TRACE_ID":"a5e8e39136584ae9a0705205ab96b569","CURSOR_WORKSPACE_LABEL":"void","HOME":"/Users/benjaminsimkin","HOMEBREW_CELLAR":"/opt/homebrew/Cellar","HOMEBREW_PREFIX":"/opt/homebrew","HOMEBREW_REPOSITORY":"/opt/homebrew","INFOPATH":"/opt/homebrew/share/info:/opt/homebrew/share/info:/opt/homebrew/share/info:","LANG":"C.UTF-8","LOGNAME":"benjaminsimkin","MACH_PORT_RENDEZVOUS_PEER_VALDATION":"0","MallocNanoZone":"0","OLDPWD":"/Users/benjaminsimkin/repos/void","OSLogRateLimit":"64","PATH":"/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/opt/pmk/env/global/bin","PWD":"/Users/benjaminsimkin/repos/void","SHELL":"/bin/zsh","SHLVL":"1","SSH_AUTH_SOCK":"/private/tmp/com.apple.launchd.vdku3d72MB/Listeners","TMPDIR":"/var/folders/k2/6f7tvr3j3mz4cv8716tppcnc0000gn/T/","USER":"benjaminsimkin","VSCODE_CODE_CACHE_PATH":"/Users/benjaminsimkin/repos/void/tmp-debug-user-data/CachedData/8f38651730b806e87a7dffc00b0a65a824b51ba2","VSCODE_CRASH_REPORTER_PROCESS_TYPE":"extensionHost","VSCODE_CWD":"/","VSCODE_ESM_ENTRYPOINT":"vs/workbench/api/node/extensionHostProcess","VSCODE_HANDLES_UNCAUGHT_ERRORS":"true","VSCODE_IPC_HOOK":"/Users/benjaminsimkin/repos/void/tmp-debug-user-data/1.99-main.sock","VSCODE_NLS_CONFIG":"{\"userLocale\":\"en-gb\",\"osLocale\":\"en-au\",\"resolvedLanguage\":\"en\",\"defaultMessagesFile\":\"/Users/benjaminsimkin/repos/VSCode-darwin-arm64/convergeIDE.app/Contents/Resources/app/out/nls.messages.json\",\"locale\":\"en-gb\",\"availableLanguages\":{}}","VSCODE_PID":"57537","VSCODE_PROCESS_TITLE":"extension-host (agent-exec) void [5-21]","XPC_FLAGS":"0x0","XPC_SERVICE_NAME":"0","__CFBundleIdentifier":"com.todesktop.230313mzl4w4u92","__CF_USER_TEXT_ENCODING":"0x1F5:0:15","TERM":"dumb","NO_COLOR":"1","FORCE_COLOR":"0","_ZO_DOCTOR":"0","CURSOR_AGENT":"1","CI":"1","ORIGINAL_XDG_CURRENT_DESKTOP":"undefined","_":"/Users/benjaminsimkin/repos/VSCode-darwin-arm64/convergeIDE.app/Contents/MacOS/Electron"}
+2026-03-09 16:53:32.104 [trace] StorageMainService: creating workspace storage (1773039212346)
+2026-03-09 16:53:32.105 [trace] NativePolicyService#_updatePolicyDefinitions - Found 8 policy definitions
+2026-03-09 16:53:32.108 [trace] NativePolicyService#_onDidPolicyChange - Updated policy values: undefined
+2026-03-09 16:53:32.108 [trace] NativePolicyService#_onDidPolicyChange - Updated policy values: {}
+2026-03-09 16:53:32.108 [trace] PolicyConfiguration#onDidChangePolicies []
+2026-03-09 16:53:32.108 [trace] PolicyConfiguration#update []
+2026-03-09 16:53:32.109 [trace] NativePolicyService#_updatePolicyDefinitions - Found 9 policy definitions
+2026-03-09 16:53:32.109 [trace] NativePolicyService#_onDidPolicyChange - Updated policy values: undefined
+2026-03-09 16:53:32.110 [trace] NativePolicyService#_onDidPolicyChange - Updated policy values: {}
+2026-03-09 16:53:32.110 [trace] PolicyConfiguration#onDidChangePolicies []
+2026-03-09 16:53:32.110 [trace] PolicyConfiguration#update []
+2026-03-09 16:53:32.139 [trace] NativePolicyService#_updatePolicyDefinitions - Found 10 policy definitions
+2026-03-09 16:53:32.140 [trace] NativePolicyService#_onDidPolicyChange - Updated policy values: undefined
+2026-03-09 16:53:32.140 [trace] NativePolicyService#_onDidPolicyChange - Updated policy values: {}
+2026-03-09 16:53:32.140 [trace] PolicyConfiguration#onDidChangePolicies []
+2026-03-09 16:53:32.140 [trace] PolicyConfiguration#update []
+2026-03-09 16:53:32.189 [trace] window#load: window reported ready (id: 1)
+2026-03-09 16:53:32.189 [trace] ElectronURLListener#flush(): flushing URLs
+2026-03-09 16:53:32.191 [trace] [SharedProcess] onWindowConnection for: vscode:createSharedProcessChannelConnectionResult
+2026-03-09 16:53:32.192 [trace] [UtilityProcess type: shared-process, pid: <none>]: creating new...
+2026-03-09 16:53:32.192 [trace] [UtilityProcess type: shared-process, pid: <none>]: payload sent via postMessage()
+2026-03-09 16:53:32.192 [trace] [UtilityProcessWorker]: createWorker(window: 1, moduleId: vs/platform/files/node/watcher/watcherMain)
+2026-03-09 16:53:32.193 [trace] [UtilityProcess id: 1, type: fileWatcher, pid: <none>]: creating new...
+2026-03-09 16:53:32.194 [trace] [UtilityProcess type: shared-process, pid: 57585]: successfully created
+2026-03-09 16:53:32.194 [trace] [UtilityProcess id: 1, type: fileWatcher, pid: 57586]: successfully created
+2026-03-09 16:53:32.202 [trace] menubarService#updateMenubar 1
+2026-03-09 16:53:32.209 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:32.218 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:32.244 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:32.244 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:32.245 [trace] resolveShellEnv(): running (macOS/Linux)
+2026-03-09 16:53:32.245 [trace] [File Watcher (node.js)] Request to stop watching: /Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/settings.json (excludes: <none>, includes: <all>, filter: <none>, correlationId: <none>)
+2026-03-09 16:53:32.245 [trace] [File Watcher (node.js)] stopping file watcher (/Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/settings.json (excludes: <none>, includes: <all>, filter: <none>, correlationId: <none>))
+2026-03-09 16:53:32.269 [trace] [UtilityProcess id: 1, type: extensionHost, pid: <none>]: creating new...
+2026-03-09 16:53:32.273 [trace] [UtilityProcess id: 1, type: extensionHost, pid: 57587]: successfully created
+2026-03-09 16:53:32.286 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:32.286 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:32.287 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:32.287 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:32.290 [debug] Terminal profile not validated tmux ["tmux"]
+2026-03-09 16:53:32.290 [debug] Terminal profile not validated fish ["fish"]
+2026-03-09 16:53:32.290 [debug] Terminal profile not validated pwsh ["pwsh"]
+2026-03-09 16:53:32.334 [trace] [SharedProcess] IPC ready
+2026-03-09 16:53:32.334 [trace] Main->SharedProcess#connect: connection established
+2026-03-09 16:53:32.344 [trace] [File Watcher (node.js)] Request to start watching: /Users/benjaminsimkin/repos/void/tmp-debug-user-data/User (excludes: <none>, includes: <all>, filter: <none>, correlationId: <none>),/Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/settings.json (excludes: <none>, includes: <all>, filter: <none>, correlationId: <none>)
+2026-03-09 16:53:32.344 [trace] [File Watcher (node.js)] ignoring a path for watching who's stat info failed to resolve: /Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/settings.json (error: Error: ENOENT: no such file or directory, stat '/Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/settings.json')
+2026-03-09 16:53:32.344 [trace] [File Watcher (node.js)] starting fs.watchFile() on /Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/settings.json (correlationId: undefined)
+2026-03-09 16:53:32.345 [trace] [File Watcher (node.js)] Started watching: '/Users/benjaminsimkin/repos/void/tmp-debug-user-data/User'
+2026-03-09 16:53:32.348 [trace] [SharedProcess] Overall ready
+2026-03-09 16:53:32.378 [trace] [File Watcher (node.js)] Request to start watching: /Users/benjaminsimkin/.convergeide/extensions (excludes: <none>, includes: <all>, filter: <none>, correlationId: <none>),/Users/benjaminsimkin/.convergeide/extensions/extensions.json (excludes: <none>, includes: <all>, filter: <none>, correlationId: <none>)
+2026-03-09 16:53:32.381 [trace] [File Watcher (node.js)] Request to stop watching: /Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/settings.json (excludes: <none>, includes: <all>, filter: <none>, correlationId: <none>)
+2026-03-09 16:53:32.386 [trace] [File Watcher (node.js)] stopping file watcher (/Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/settings.json (excludes: <none>, includes: <all>, filter: <none>, correlationId: <none>))
+2026-03-09 16:53:32.392 [trace] [File Watcher (node.js)] Started watching: '/Users/benjaminsimkin/.convergeide/extensions'
+2026-03-09 16:53:32.393 [trace] [File Watcher (node.js)] Started watching: '/Users/benjaminsimkin/.convergeide/extensions/extensions.json'
+2026-03-09 16:53:32.398 [trace] [File Watcher (node.js)] [raw] ["rename"] snippets
+2026-03-09 16:53:32.398 [trace] [File Watcher (node.js)] [raw] ["rename"] snippets
+2026-03-09 16:53:32.499 [trace] [File Watcher (node.js)] [ADDED] /Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/snippets
+2026-03-09 16:53:32.499 [trace] [File Watcher (node.js)] [ADDED] /Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/snippets
+2026-03-09 16:53:32.575 [trace] [File Watcher (node.js)]  >> normalized [ADDED] /Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/snippets
+2026-03-09 16:53:32.575 [trace] [File Watcher (node.js)]  >> normalized [ADDED] /Users/benjaminsimkin/repos/void/tmp-debug-user-data/User/snippets
+2026-03-09 16:53:32.576 [debug] User data changed
+2026-03-09 16:53:32.768 [trace] menubarService#updateMenubar 1
+2026-03-09 16:53:34.028 [trace] lifecycle (main): phase changed (value: 4)
+2026-03-09 16:53:37.290 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:37.290 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:37.290 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:37.290 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:40.694 [trace] menubarService#updateMenubar 1
+2026-03-09 16:53:42.294 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:42.295 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:42.295 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:42.295 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:47.297 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:47.297 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:47.297 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:47.297 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:49.066 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:49.066 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:49.067 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:49.067 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:49.067 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:49.068 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:52.299 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:52.299 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:52.299 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:52.300 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:57.303 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:57.303 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:53:57.303 [trace] [EncryptionMainService] Encrypting value...
+2026-03-09 16:53:57.303 [trace] [EncryptionMainService] Encrypted value.
+2026-03-09 16:54:02.079 [trace] Lifecycle#app.on(before-quit)
+2026-03-09 16:54:02.080 [trace] Lifecycle#onBeforeShutdown.fire()
+2026-03-09 16:54:02.080 [trace] [WindowsStateHandler] onBeforeShutdown {"lastActiveWindow":{"backupPath":"/Users/benjaminsimkin/repos/void/tmp-debug-user-data/Backups/1773039212346","uiState":{"mode":1,"x":680,"y":320,"width":1200,"height":800}},"openedWindows":[]}
+2026-03-09 16:54:02.081 [trace] Lifecycle#window.on('close') - window ID 1
+2026-03-09 16:54:02.081 [trace] Lifecycle#unload() - window ID 1
+2026-03-09 16:54:02.186 [trace] [UtilityProcess id: 1, type: extensionHost, pid: 57587]: received exit event with code 15
+2026-03-09 16:54:02.186 [info] Extension host with pid 57587 exited with code: 15, signal: unknown.
+2026-03-09 16:54:02.186 [error] [UtilityProcess id: 1, type: extensionHost, pid: 57587]: crashed with code 15 and reason 'killed'
+2026-03-09 16:54:02.187 [trace] [UtilityProcess type: shared-process, pid: 57585]: received exit event with code 15
+2026-03-09 16:54:02.187 [error] [UtilityProcess type: shared-process, pid: 57585]: crashed with code 15 and reason 'killed'
+2026-03-09 16:54:02.187 [trace] [UtilityProcess id: 1, type: fileWatcher, pid: 57586]: received exit event with code 15
+2026-03-09 16:54:02.187 [error] [UtilityProcessWorker]: terminated unexpectedly with code 15, signal: unknown
+2026-03-09 16:54:02.187 [error] [UtilityProcess id: 1, type: fileWatcher, pid: 57586]: crashed with code 15 and reason 'killed'
+2026-03-09 16:54:02.190 [error] CodeWindow: renderer process gone (reason: killed, code: 15)

@@ -1,5 +1,6 @@
 /*--------------------------------------------------------------------------------------
  *  Copyright 2025 Glass Devtools, Inc. All rights reserved.
+ *  Copyright 2025-2026 Benjamin Simkin. All rights reserved.
  *  Licensed under the Apache License, Version 2.0. See LICENSE.txt for more information.
  *--------------------------------------------------------------------------------------*/
 
@@ -18,7 +19,8 @@ import { VOID_VIEW_CONTAINER_ID, VOID_VIEW_ID } from './sidebarPane.js';
 import { IMetricsService } from '../common/metricsService.js';
 import { ICommandService } from '../../../../platform/commands/common/commands.js';
 import { VOID_TOGGLE_SETTINGS_ACTION_ID } from './voidSettingsPane.js';
-import { VOID_CTRL_L_ACTION_ID } from './actionIDs.js';
+import { VOID_CTRL_L_ACTION_ID, VOID_TOGGLE_PLAN_MODE_ACTION_ID } from './actionIDs.js';
+import { IVoidSettingsService } from '../common/voidSettingsService.js';
 import { localize2 } from '../../../../nls.js';
 import { IChatThreadService } from './chatThreadService.js';
 import { IViewsService } from '../../../services/views/common/viewsService.js';
@@ -273,6 +275,25 @@ registerAction2(class extends Action2 {
 	}
 })
 
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({
+			id: VOID_TOGGLE_PLAN_MODE_ACTION_ID,
+			title: localize2('void.togglePlanMode', 'Toggle Plan Mode'),
+			keybinding: {
+				weight: KeybindingWeight.WorkbenchContrib,
+				primary: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyP,
+				when: ContextKeyExpr.deserialize('sideBarVisible')
+			},
+		});
+	}
+	async run(accessor: ServicesAccessor): Promise<void> {
+		const settingsService = accessor.get(IVoidSettingsService)
+		const current = settingsService.state.globalSettings.chatMode
+		settingsService.setGlobalSetting('chatMode', current === 'plan' ? 'agent' : 'plan')
+	}
+})
 
 
 

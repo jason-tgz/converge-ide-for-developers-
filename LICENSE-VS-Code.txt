@@ -1,5 +1,7 @@
-Void is a fork of VS Code, which is licensed under the MIT License (below).
+convergeIDE is a fork of Void (https://github.com/voideditor/void),
+which is itself a fork of VS Code. VS Code is licensed under the MIT License (below).
 Void's additions and modifications are licensed under the Apache 2.0 License (see LICENSE.txt).
+convergeIDE's further additions and modifications are also licensed under the Apache 2.0 License.
 
 --------------------
 

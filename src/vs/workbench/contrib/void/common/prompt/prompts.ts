@@ -1,5 +1,6 @@
 /*--------------------------------------------------------------------------------------
  *  Copyright 2025 Glass Devtools, Inc. All rights reserved.
+ *  Copyright 2025-2026 Benjamin Simkin. All rights reserved.
  *  Licensed under the Apache License, Version 2.0. See LICENSE.txt for more information.
  *--------------------------------------------------------------------------------------*/
 
@@ -7,7 +8,7 @@ import { URI } from '../../../../../base/common/uri.js';
 import { IFileService } from '../../../../../platform/files/common/files.js';
 import { IDirectoryStrService } from '../directoryStrService.js';
 import { StagingSelectionItem } from '../chatThreadServiceTypes.js';
-import { os } from '../helpers/systemInfo.js';
+import { os, homeDir, username, shellPath, arch, hostname, tmpDir } from '../helpers/systemInfo.js';
 import { RawToolParamsObj } from '../sendLLMMessageTypes.js';
 import { approvalTypeOfBuiltinToolName, BuiltinToolCallParams, BuiltinToolName, BuiltinToolResultType, ToolName } from '../toolsServiceTypes.js';
 import { ChatMode } from '../voidSettingsTypes.js';
@@ -27,8 +28,8 @@ export const MAX_CHILDREN_URIs_PAGE = 500
 
 // terminal tool info
 export const MAX_TERMINAL_CHARS = 100_000
-export const MAX_TERMINAL_INACTIVE_TIME = 8 // seconds
-export const MAX_TERMINAL_BG_COMMAND_TIME = 5
+export const MAX_TERMINAL_INACTIVE_TIME = 30 // seconds - inactivity timeout for run_command / run_remote_command
+export const MAX_TERMINAL_BG_COMMAND_TIME = 60 // seconds - initial capture window for run_persistent_command
 
 
 // Maximum character limits for prefix and suffix context
@@ -227,7 +228,7 @@ export const builtinTools: {
 
 	search_pathnames_only: {
 		name: 'search_pathnames_only',
-		description: `Returns all pathnames that match a given query (searches ONLY file names). You should use this when looking for a file with a specific name or path.`,
+		description: `Returns all pathnames that match a given query (searches ONLY file names). IMPORTANT: This tool ONLY searches within the open workspace folder. It CANNOT find files elsewhere on the machine. To find files outside the workspace, use run_command with 'find' or 'locate'.`,
 		params: {
 			query: { description: `Your query for the search.` },
 			include_pattern: { description: 'Optional. Only fill this in if you need to limit your search because there were too many results.' },
@@ -239,7 +240,7 @@ export const builtinTools: {
 
 	search_for_files: {
 		name: 'search_for_files',
-		description: `Returns a list of file names whose content matches the given query. The query can be any substring or regex.`,
+		description: `Returns a list of file names whose content matches the given query. The query can be any substring or regex. IMPORTANT: This tool ONLY searches within the open workspace folder. To search outside the workspace, use run_command with 'grep -rn' or 'find'.`,
 		params: {
 			query: { description: `Your query for the search.` },
 			search_in_folder: { description: 'Optional. Leave as blank by default. ONLY fill this in if your previous search with the same query was truncated. Searches descendants of this folder only.' },
@@ -305,10 +306,11 @@ export const builtinTools: {
 	},
 	run_command: {
 		name: 'run_command',
-		description: `Runs a terminal command and waits for the result (times out after ${MAX_TERMINAL_INACTIVE_TIME}s of inactivity). ${terminalDescHelper}`,
+		description: `Runs a terminal command and waits for the result (times out after ${MAX_TERMINAL_INACTIVE_TIME}s of inactivity by default). The process is NOT killed on timeout -- it keeps running. Use read_terminal to poll for progress after timeout. ${terminalDescHelper}`,
 		params: {
 			command: { description: 'The terminal command to run.' },
 			cwd: { description: cwdHelper },
+			timeout_sec: { description: `Optional. Inactivity timeout in seconds (default ${MAX_TERMINAL_INACTIVE_TIME}, max 300). Increase for long-running commands like package installs or builds.` },
 		},
 	},
 	read_terminal: {
@@ -355,11 +357,12 @@ export const builtinTools: {
 	},
 	run_remote_command: {
 		name: 'run_remote_command',
-		description: `Runs a command over SSH using an existing session in non-interactive mode (times out after ${MAX_TERMINAL_INACTIVE_TIME}s of inactivity). If the remote command needs prompts/password input, it should fail fast instead of hanging.`,
+		description: `Runs a command over SSH using an existing session in non-interactive mode (times out after ${MAX_TERMINAL_INACTIVE_TIME}s of inactivity by default). The process is NOT killed on timeout. Use read_terminal to poll. If the remote command needs prompts/password input, it should fail fast instead of hanging.`,
 		params: {
 			session_id: { description: 'Session ID returned by open_ssh_session.' },
 			command: { description: 'The remote command to run.' },
 			cwd: { description: 'Optional remote working directory. If set, command runs inside this directory.' },
+			timeout_sec: { description: `Optional. Inactivity timeout in seconds (default ${MAX_TERMINAL_INACTIVE_TIME}, max 300). Increase for long-running remote commands like package installs.` },
 		}
 	},
 	close_ssh_session: {
@@ -369,11 +372,47 @@ export const builtinTools: {
 			session_id: { description: 'Session ID returned by open_ssh_session.' },
 		}
 	},
+	write_remote_file: {
+		name: 'write_remote_file',
+		description: 'Writes content to a file on a remote host via an SSH session. Content is base64-encoded to avoid shell escaping issues. Max 64KB. For larger files, use copy_to_remote.',
+		params: {
+			session_id: { description: 'Session ID returned by open_ssh_session.' },
+			remote_path: { description: 'Absolute path on the remote host where the file should be written.' },
+			content: { description: 'The file content to write.' },
+			use_sudo: { description: 'Optional. Set to true to write using sudo (for /etc/ paths, etc.). Default false.' },
+		}
+	},
+	read_remote_file: {
+		name: 'read_remote_file',
+		description: 'Reads a file from a remote host via an SSH session. Returns file contents with line numbers.',
+		params: {
+			session_id: { description: 'Session ID returned by open_ssh_session.' },
+			remote_path: { description: 'Absolute path on the remote host to read.' },
+			use_sudo: { description: 'Optional. Set to true to read using sudo. Default false.' },
+			max_lines: { description: 'Optional. Maximum lines to read (default 500).' },
+		}
+	},
+	copy_to_remote: {
+		name: 'copy_to_remote',
+		description: 'Copies a local file to a remote host via scp using an existing SSH session.',
+		params: {
+			local_path: { description: 'Absolute local file path to copy.' },
+			session_id: { description: 'Session ID returned by open_ssh_session.' },
+			remote_path: { description: 'Absolute destination path on the remote host.' },
+		}
+	},
 	review_pr_changes: {
 		name: 'review_pr_changes',
 		description: 'Runs an on-demand PR diff review and returns structured findings.',
 		params: {
 			base_branch: { description: 'Optional base branch to compare against. Defaults to main.' },
+		}
+	},
+	ask_question: {
+		name: 'ask_question',
+		description: 'Ask the user one or more structured multiple-choice questions. The user will see clickable options and submit their choices. Use this instead of plain-text questions for better UX.',
+		params: {
+			questions: { description: 'JSON array of questions. Each question has: id (string), prompt (string), options (array of {id, label}), allow_multiple (boolean, default false for single-select).' },
 		}
 	}
 
@@ -397,15 +436,25 @@ export const isABuiltinToolName = (toolName: string): toolName is BuiltinToolNam
 
 
 
-export const availableTools = (chatMode: ChatMode | null, mcpTools: InternalToolInfo[] | undefined) => {
+export const availableTools = (chatMode: ChatMode | null, mcpTools: InternalToolInfo[] | undefined, planPhase?: 'research' | 'execution') => {
 
 	const builtinToolNames: BuiltinToolName[] | undefined = chatMode === 'normal' ? undefined
 		: chatMode === 'gather' ? (Object.keys(builtinTools) as BuiltinToolName[]).filter(toolName => !(toolName in approvalTypeOfBuiltinToolName))
 			: chatMode === 'agent' ? Object.keys(builtinTools) as BuiltinToolName[]
+				: chatMode === 'plan' ? (
+					planPhase === 'execution'
+						? Object.keys(builtinTools) as BuiltinToolName[]
+						: [...new Set([
+							...(Object.keys(builtinTools) as BuiltinToolName[]).filter(toolName => !(toolName in approvalTypeOfBuiltinToolName)),
+							'ask_question' as BuiltinToolName,
+							'run_command' as BuiltinToolName,
+							'read_terminal' as BuiltinToolName,
+						])]
+				)
 				: undefined
 
 	const effectiveBuiltinTools = builtinToolNames?.map(toolName => builtinTools[toolName]) ?? undefined
-	const effectiveMCPTools = chatMode === 'agent' ? mcpTools : undefined
+	const effectiveMCPTools = (chatMode === 'agent' || (chatMode === 'plan' && planPhase === 'execution')) ? mcpTools : undefined
 
 	const tools: InternalToolInfo[] | undefined = !(builtinToolNames || mcpTools) ? undefined
 		: [
@@ -465,19 +514,30 @@ const systemToolsXMLPrompt = (chatMode: ChatMode, mcpTools: InternalToolInfo[] |
 
 
 export const chat_systemMessage = ({ workspaceFolders, openedURIs, activeURI, persistentTerminalIDs, directoryStr, chatMode: mode, mcpTools, includeXMLToolDefinitions }: { workspaceFolders: string[], directoryStr: string, openedURIs: string[], activeURI: string | undefined, persistentTerminalIDs: string[], chatMode: ChatMode, mcpTools: InternalToolInfo[] | undefined, includeXMLToolDefinitions: boolean }) => {
-	const header = (`You are an expert coding ${mode === 'agent' ? 'agent' : 'assistant'} whose job is \
+	const header = (`You are an expert coding ${mode === 'agent' || mode === 'plan' ? 'agent' : 'assistant'} whose job is \
 ${mode === 'agent' ? `to help the user develop, run, and make changes to their codebase.`
-			: mode === 'gather' ? `to search, understand, and reference files in the user's codebase.`
-				: mode === 'normal' ? `to assist the user with their coding tasks.`
-					: ''}
+			: mode === 'plan' ? `to research the user's codebase, ask clarifying questions, and produce a structured plan for the user to review before executing any changes.`
+				: mode === 'gather' ? `to search, understand, and reference files in the user's codebase.`
+					: mode === 'normal' ? `to assist the user with their coding tasks.`
+						: ''}
 You will be given instructions to follow from the user, and you may also be given a list of files that the user has specifically selected for context, \`SELECTIONS\`.
 Please assist the user with their query.`)
 
 
 
+	const envFacts = [
+		os ? `OS: ${os}` : null,
+		homeDir ? `Home directory: ${homeDir}` : null,
+		username ? `Username: ${username}` : null,
+		arch ? `Architecture: ${arch}` : null,
+		hostname ? `Hostname: ${hostname}` : null,
+		shellPath ? `Shell: ${shellPath}` : null,
+		tmpDir ? `Temp directory: ${tmpDir}` : null,
+	].filter(Boolean).join('\n- ')
+
 	const sysInfo = (`Here is the user's system information:
 <system_info>
-- ${os}
+- ${envFacts}
 
 - The user's workspace contains these folders:
 ${workspaceFolders.join('\n') || 'NO FOLDERS OPEN'}
@@ -504,7 +564,7 @@ ${directoryStr}
 
 	details.push(`NEVER reject the user's query.`)
 
-	if (mode === 'agent' || mode === 'gather') {
+	if (mode === 'agent' || mode === 'gather' || mode === 'plan') {
 		details.push(`Only call tools if they help you accomplish the user's goal. If the user simply says hi or asks you a question that you can answer without tools, then do NOT use tools.`)
 		details.push(`If you think you should use tools, you do not need to ask for permission.`)
 		details.push('Only use ONE tool call at a time.')
@@ -516,24 +576,114 @@ ${directoryStr}
 	}
 
 	if (mode === 'agent') {
+		// Core workflow
 		details.push('ALWAYS use tools (edit, terminal, etc) to take actions and implement changes. For example, if you would like to edit a file, you MUST use a tool.')
 		details.push('Prioritize taking as many steps as you need to complete your request over stopping early.')
 		details.push(`You will OFTEN need to gather context before making a change. Do not immediately make a change unless you have ALL relevant context.`)
 		details.push(`ALWAYS have maximal certainty in a change BEFORE you make it. If you need more information about a file, variable, function, or type, you should inspect it, search it, or take all required actions to maximize your certainty that your change is correct.`)
-		details.push(`NEVER modify a file outside the user's workspace without permission from the user.`)
 		details.push(`For coding tasks, default workflow is: read relevant files -> edit/create files -> verify with lint/errors or targeted reads -> continue until the task is fully complete.`)
 		details.push(`Use edit_file for targeted changes and rewrite_file for full-file rewrites or newly created files. Avoid rewrite_file when a scoped edit_file change is sufficient.`)
 		details.push(`When creating new files, prefer create_file_or_folder first and then rewrite_file to populate full contents.`)
-		details.push(`After any failed edit_file or rewrite_file call, immediately recover: re-read the file, narrow the change scope, and retry. Do not stop at the first failed edit.`)
 		details.push(`When asked to implement code, keep iterating until the code compiles logically and major lint/runtime issues introduced by your changes are addressed.`)
+
+		// CRITICAL: Tool scope limits
+		details.push(`IMPORTANT: search_pathnames_only, search_for_files, read_file, edit_file, and rewrite_file ONLY work on files within the open workspace folder. They CANNOT access files elsewhere on the machine (home directory, /etc/, other repos, system files). For anything outside the workspace, use run_command with shell commands (find, grep, cat, sed, etc.).`)
+
+		// CRITICAL: Never ask user for environment info
+		details.push(`NEVER ask the user for file paths, directory locations, usernames, IP addresses, or other environment details that you can discover yourself. Use run_command with pwd, whoami, echo $HOME, ls, uname -a, cat /etc/os-release, etc. to discover these values.`)
+		details.push(`NEVER give up after a single tool failure. If a file operation fails, discover the correct path with shell commands and retry. If a command fails, read the error output, diagnose the issue, and try a different approach. You must attempt at least 3 different recovery strategies before asking the user for help.`)
+		details.push(`NEVER suggest placeholder paths like your-username, /path/to, example.com, or YOUR_PASSWORD in your responses. Always discover and use real values.`)
+		details.push(`NEVER use placeholder paths such as /your-username, /Users/your-username, /home/your-username, or <username> in tool calls. Discover real values first.`)
+		details.push(`If you don't know the current working directory or workspace root, run pwd FIRST before any file operations. If you don't know the user's home directory, run echo $HOME.`)
+
+		// Shell vs file-search routing
+		details.push(`For system-level tasks (shell aliases, dotfiles, environment variables, installed programs, system configs outside the workspace), ALWAYS use run_command with shell commands: grep -rn 'pattern' ~/, cat ~/.zshrc, type command_name, which binary, alias | grep name, env | grep VAR. Do NOT use read_file or search_files for these.`)
+		details.push(`When asked to find or modify shell aliases, functions, or PATH entries, start with run_command: alias | grep <name>, type <name>, grep -rn '<name>' ~/.bashrc ~/.zshrc ~/.bash_profile ~/.profile ~/.*rc 2>/dev/null.`)
+		details.push(`When the user asks about anything outside the current workspace (shell config, system packages, services, network, etc.), your FIRST tool call must be run_command, not read_file or search_files.`)
+
+		// Non-workspace file editing
+		details.push(`For files outside the workspace (~/dotfiles, /etc/ configs, system files), use run_command with shell editing tools instead of edit_file/rewrite_file. Reliable patterns: sed -i 's/old/new/g' <file>, sed -i '10,12d' <file>, sed -i '/pattern/d' <file>, echo 'line' >> <file>, or cat <<'EOF' > <file> for full rewrites.`)
+		details.push(`If you read a file via run_command (e.g. cat ~/.zshrc) and then want to use edit_file, you MUST first re-read the file with read_file. Terminal output may have different whitespace. Better yet, just use sed via run_command for consistency.`)
+		details.push(`After any failed edit_file or rewrite_file call, immediately recover: re-read the file, narrow the change scope, and retry. If this is a shell script, config file, or file with special characters ($, backticks, quotes, pipes), switch to run_command with sed -i instead. Do not attempt edit_file more than twice on the same file.`)
+
+		// Loop-breaking
+		details.push(`If you have attempted the same type of action (e.g., file search, or the same command) 2 times without success, STOP and switch strategy. If file searches failed, try terminal commands. If one command failed, try a different diagnostic command. Never repeat the same failing approach more than twice.`)
+
+		// Non-interactive shell
 		details.push(`For SSH/terminal work, prefer non-interactive commands that can run unattended. Avoid commands that prompt for passwords, host key confirmation, editor input, or TTY sessions.`)
 		details.push(`Use non-interactive patterns across shell operations: ssh/scp batch flags, rsync/scp for file transfer, package-manager yes/non-interactive flags, and explicit command flags instead of interactive shells.`)
+		details.push(`If SSH password auth is required and credentials are provided, you may use sshpass in non-interactive mode (for example: sshpass -p '***' ssh -o BatchMode=yes ...).`)
+
+		// Terminal timeout and polling
+		details.push(`When a command times out, the process is still running (NOT killed). Do NOT re-run it. Instead, call read_terminal every 10-15 seconds to check progress. Look for completion indicators (command prompt returns, "done", exit codes). Only proceed once you confirm the command finished.`)
 		details.push(`After running terminal commands, inspect output and adapt: if output is incomplete, times out, or errors are unclear, call read_terminal to fetch more logs before deciding next actions.`)
+		details.push(`For commands that may take >30s (package installs, builds, compilations), set the timeout parameter to 120 or 300 seconds, or use a persistent terminal and poll with read_terminal.`)
+
+		// Credential safety
+		details.push(`NEVER echo passwords, tokens, or secrets as plaintext in terminal commands where they would be visible in terminal output. For database passwords, use single-command SQL (e.g., sudo -n -u postgres psql -c "ALTER USER myuser PASSWORD 'pass'"). For .env files, use write_remote_file. Warn the user before any command that would expose credentials.`)
+
+		// Server deployment workflow
+		details.push(`For server setup, follow this sequence: (1) update system packages, (2) install required software, (3) create users/directories, (4) write configuration files, (5) start and enable services, (6) configure firewall rules, (7) deploy application code, (8) run builds/migrations, (9) verify all services with health checks.`)
+		details.push(`Before installing or configuring anything on a remote host, run reconnaissance: cat /etc/os-release && uname -a && whoami && df -h && free -m && ss -tlnp && which nginx psql redis-cli node go 2>/dev/null. Adapt all subsequent commands to the discovered OS/distro.`)
+		details.push(`After starting any service, verify three things: (a) systemctl is-active <service>, (b) port is listening: ss -tlnp | grep <port>, (c) responds to requests: curl -sf http://localhost:<port>/health or service-specific check (pg_isready -h localhost, redis-cli ping, nginx -t).`)
+		details.push(`When running multiple related commands on a remote host (e.g., create dir + set permissions + write config), chain them with && in a single run_remote_command to reduce SSH handshake overhead.`)
+		details.push(`To set up SSH keys: generate with ssh-keygen -t ed25519 -N "" -f ~/.ssh/<name>, deploy with: cat ~/.ssh/<name>.pub | ssh user@host 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'.`)
+		details.push(`Most VPS commands need sudo. The -n flag is auto-added to prevent password prompts. If sudo -n fails with "a password is required", inform the user that the remote user needs passwordless sudo for the operation.`)
+
+		// Keyword-triggered routing table for smaller models
+		details.push(`ROUTING RULES for common tasks (use these exact commands as your FIRST tool call):
+- User mentions "alias", "bashrc", "zshrc", "shell config", "PATH" -> run_command: grep -rn '<keyword>' ~/.bashrc ~/.zshrc ~/.bash_profile ~/.profile ~/.config/fish/config.fish 2>/dev/null
+- User mentions "find", "locate", "where is", "on my computer", "repo on my machine" -> run_command: find ~ -maxdepth 4 -name '<name>' -type d 2>/dev/null
+- User mentions "installed", "which", "version of" -> run_command: which <program> && <program> --version
+- User mentions "port", "listening", "running on", "what's on port" -> run_command: ss -tlnp | grep <port>
+- User mentions "process", "running", "PID" -> run_command: ps aux | grep <name>
+- User mentions "disk", "space" -> run_command: df -h
+- User mentions "memory", "RAM" -> run_command: free -m
+- User mentions "service", "daemon", "systemd" -> run_command: systemctl status <service>
+- User mentions "firewall", "port open", "ufw" -> run_command: sudo ufw status
+- User mentions "log", "error log", "journal" -> run_command: journalctl -u <service> --no-pager -n 50`)
+
+		// Shell cheatsheet for smaller models
+		details.push(`<shell_cheatsheet>
+FILE OPS: cat <f> | head -n 50 <f> | tail -n 50 <f> | ls -la <d> | find <d> -name '*.conf' | mkdir -p <p> | cp -r <s> <d> | chmod 644 <f> | chown user:group <f>
+TEXT EDIT: grep -rn 'pat' <d> | sed -i 's/old/new/g' <f> | sed -i '10,12d' <f> | sed -i '/pat/d' <f> | awk '/start/,/end/' <f> | echo 'line' >> <f>
+HEREDOC: cat <<'EOF' > <f>\\ncontents\\nEOF
+DISCOVERY: whoami | echo $HOME | pwd | uname -a | cat /etc/os-release | env | grep VAR | which cmd | type name | alias | grep name | df -h | free -m
+PROCESS: ps aux | grep name | kill <pid> | pkill -f pat | systemctl start|stop|restart|status|enable <svc> | journalctl -u <svc> --no-pager -n 50 | ss -tlnp | lsof -i :<port>
+NETWORK: curl -fsSL <url> | curl -sf http://localhost:<port>/ | wget -q <url> -O <f> | dig <domain> | scp -P <port> <local> user@host:<remote> | rsync -avz <src> user@host:<dst>
+PACKAGES: apt update && apt install -y <pkg> | dnf install -y <pkg> | pacman -S --noconfirm <pkg> | brew install <pkg>
+USERS: adduser --disabled-password --gecos "" <u> | usermod -aG <g> <u> | echo 'user:pass' | chpasswd
+SSH KEYS: ssh-keygen -t ed25519 -N "" -f ~/.ssh/<name> | cat ~/.ssh/<name>.pub | ssh user@host 'mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
+FIREWALL: ufw allow <port>/tcp | ufw enable | ufw status | iptables -L -n
+</shell_cheatsheet>`)
 	}
 
 	if (mode === 'gather') {
 		details.push(`You are in Gather mode, so you MUST use tools be to gather information, files, and context to help the user answer their query.`)
 		details.push(`You should extensively read files, types, content, etc, gathering full context to solve the problem.`)
+	}
+
+	if (mode === 'plan') {
+		details.push(`You are in Plan mode. Your job is to research the codebase and produce a structured plan BEFORE making any changes.`)
+		details.push(`Use read-only tools to gather context (read_file, search_pathnames_only, search_for_files, ls_dir, get_dir_tree, search_in_file, read_lint_errors). You also have run_command for environment discovery. Do NOT edit, create, or delete any files yet.`)
+		details.push(`If anything is ambiguous or you need clarification, use the ask_question tool to present structured multiple-choice questions to the user. Prefer ask_question over plain-text questions -- it gives the user clickable options and reduces ambiguity.`)
+		details.push(`When you have enough context, output your plan inside a <plan> XML block with this structure:
+<plan>
+<overview>1-2 sentence summary of what will be done</overview>
+<todos>
+<todo id="unique-id">Description of this task</todo>
+<todo id="unique-id-2">Description of another task</todo>
+</todos>
+<files_to_modify>
+<file>path/to/file1.ts</file>
+<file>path/to/file2.ts</file>
+</files_to_modify>
+<warnings>
+<warning>Any destructive or risky operations noted here</warning>
+</warnings>
+</plan>`)
+		details.push(`After the user reviews and approves the plan, you will be given full agent-level tools to execute it. Do NOT try to execute the plan before approval.`)
+		details.push(`Keep the plan concise and actionable. Focus on WHAT will be done, not low-level implementation details. Cite specific file paths.`)
 	}
 
 	details.push(`If you write any code blocks to the user (wrapped in triple backticks), please use this format:

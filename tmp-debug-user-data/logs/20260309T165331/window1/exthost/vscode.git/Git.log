@@ -1,0 +1,8 @@
+2026-03-09 16:53:32.551 [info] [main] Log level: Trace
+2026-03-09 16:53:32.559 [info] [main] Validating found git in: "/usr/bin/git"
+2026-03-09 16:53:32.581 [info] [main] Using git "2.50.1 (Apple Git-155)" from "/usr/bin/git"
+2026-03-09 16:53:32.581 [info] [Model][doInitialScan] Initial repository scan started
+2026-03-09 16:53:32.581 [trace] [Model][doInitialScan] Settings: autoRepositoryDetection=true, openRepositoryInParentFolders=prompt
+2026-03-09 16:53:32.581 [trace] [Model][onDidChangeWorkspaceFolders] Workspace folders: []
+2026-03-09 16:53:32.581 [info] [Model][doInitialScan] Initial repository scan completed - repositories (0), closed repositories (0), parent repositories (0), unsafe repositories (0)
+2026-03-09 16:53:34.709 [trace] [Model][onDidChangeConfiguration] Workspace folders: []
