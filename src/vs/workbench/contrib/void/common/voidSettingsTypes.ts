@@ -436,6 +436,7 @@ export const isFeatureNameDisabled = (featureName: FeatureName, settingsState: V
 
 
 export type ChatMode = 'agent' | 'gather' | 'normal'
+export type ExecutionSafetyMode = 'safe' | 'yolo'
 
 
 export type GlobalSettings = {
@@ -452,6 +453,7 @@ export type GlobalSettings = {
 	isOnboardingComplete: boolean;
 	disableSystemMessage: boolean;
 	autoAcceptLLMChanges: boolean;
+	executionSafetyMode: ExecutionSafetyMode;
 }
 
 export const defaultGlobalSettings: GlobalSettings = {
@@ -468,6 +470,7 @@ export const defaultGlobalSettings: GlobalSettings = {
 	isOnboardingComplete: false,
 	disableSystemMessage: false,
 	autoAcceptLLMChanges: false,
+	executionSafetyMode: 'safe',
 }
 
 export type GlobalSettingName = keyof GlobalSettings

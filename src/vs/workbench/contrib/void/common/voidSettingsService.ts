@@ -292,6 +292,8 @@ class VoidSettingsService extends Disposable implements IVoidSettingsService {
 			
 			// add autoAcceptLLMChanges feature
 			if (readS.globalSettings.autoAcceptLLMChanges === undefined) readS.globalSettings.autoAcceptLLMChanges = false;
+			// add execution safety mode feature (safe default)
+			if (readS.globalSettings.executionSafetyMode === undefined) readS.globalSettings.executionSafetyMode = 'safe';
 		}
 		catch (e) {
 			readS = defaultState()
