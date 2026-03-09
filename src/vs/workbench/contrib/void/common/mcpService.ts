@@ -19,6 +19,7 @@ import { Event, Emitter } from '../../../../base/common/event.js';
 import { InternalToolInfo } from './prompt/prompts.js';
 import { IVoidSettingsService } from './voidSettingsService.js';
 import { MCPUserStateOfName } from './voidSettingsTypes.js';
+import { safeParseJson } from './helpers/safeParse.js';
 
 
 type MCPServiceState = {
@@ -245,7 +246,10 @@ class MCPService extends Disposable implements IMCPService {
 		try {
 			const fileContent = await this.fileService.readFile(mcpConfigUri);
 			const contentString = fileContent.value.toString();
-			const configFileJson = JSON.parse(contentString);
+			const configFileJson = safeParseJson<MCPConfigFileJSON | null>(contentString, null);
+			if (!configFileJson) {
+				throw new Error('Invalid JSON in mcp config')
+			}
 			if (!configFileJson.mcpServers) {
 				throw new Error('Missing mcpServers property');
 			}

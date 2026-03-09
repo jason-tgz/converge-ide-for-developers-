@@ -27,6 +27,10 @@ export const approvalTypeOfBuiltinToolName: Partial<{ [T in BuiltinToolName]?: '
 	'run_persistent_command': 'terminal',
 	'open_persistent_terminal': 'terminal',
 	'kill_persistent_terminal': 'terminal',
+	'open_ssh_session': 'terminal',
+	'run_remote_command': 'terminal',
+	'close_ssh_session': 'terminal',
+	'review_pr_changes': 'terminal',
 }
 
 
@@ -60,6 +64,10 @@ export type BuiltinToolCallParams = {
 	'open_persistent_terminal': { cwd: string | null },
 	'run_persistent_command': { command: string; persistentTerminalId: string },
 	'kill_persistent_terminal': { persistentTerminalId: string },
+	'open_ssh_session': { host: string; username: string | null; port: number | null },
+	'run_remote_command': { sessionId: string; command: string; cwd: string | null; terminalId: string },
+	'close_ssh_session': { sessionId: string },
+	'review_pr_changes': { baseBranch: string | null, terminalId: string },
 }
 
 // RESULT OF TOOL CALL
@@ -81,6 +89,10 @@ export type BuiltinToolResultType = {
 	'run_persistent_command': { result: string; resolveReason: TerminalResolveReason; },
 	'open_persistent_terminal': { persistentTerminalId: string },
 	'kill_persistent_terminal': {},
+	'open_ssh_session': { sessionId: string; target: string },
+	'run_remote_command': { result: string; resolveReason: TerminalResolveReason; target: string },
+	'close_ssh_session': {},
+	'review_pr_changes': { findings: string; files: string[]; diffSummary: string },
 }
 
 

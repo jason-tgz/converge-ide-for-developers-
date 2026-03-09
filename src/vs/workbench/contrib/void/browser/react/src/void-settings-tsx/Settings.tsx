@@ -24,6 +24,8 @@ import { useMCPServiceState } from '../util/services.js';
 import { OPT_OUT_KEY } from '../../../../common/storageKeys.js';
 import { StorageScope, StorageTarget } from '../../../../../../../platform/storage/common/storage.js';
 
+const localProvidersForUI: ProviderName[] = ['ollama', 'vLLM', 'lmStudio'];
+
 type Tab =
 	| 'models'
 	| 'localProviders'
@@ -796,6 +798,70 @@ export const AIInstructionsBox = () => {
 	/>
 }
 
+const RulesAndMemorySettings = () => {
+	const accessor = useAccessor()
+	const voidSettingsService = accessor.get('IVoidSettingsService')
+	const settingsState = useSettingsState()
+
+	return <div className='flex flex-col gap-4'>
+		<div>
+			<h4 className='text-base mb-1'>Rules Layers</h4>
+			<div className='text-void-fg-3 text-xs mb-2'>Deterministic precedence: team {'->'} project (.convergerules/.voidrules) {'->'} user.</div>
+			<div className='flex items-center gap-x-2 my-2'>
+				<VoidSwitch
+					size='xs'
+					value={!!settingsState.globalSettings.enableProjectRules}
+					onChange={(newVal) => voidSettingsService.setGlobalSetting('enableProjectRules', newVal)}
+				/>
+				<span className='text-void-fg-3 text-xs pointer-events-none'>Enable project rules files</span>
+			</div>
+			<div className='text-xs text-void-fg-3 mt-2 mb-1'>Team Rules</div>
+			<VoidInputBox2 className='min-h-[70px] p-2 rounded-sm' initValue={settingsState.globalSettings.teamRules} multiline onChangeText={(v) => voidSettingsService.setGlobalSetting('teamRules', v)} />
+			<div className='text-xs text-void-fg-3 mt-2 mb-1'>User Rules</div>
+			<VoidInputBox2 className='min-h-[70px] p-2 rounded-sm' initValue={settingsState.globalSettings.userRules} multiline onChangeText={(v) => voidSettingsService.setGlobalSetting('userRules', v)} />
+		</div>
+
+		<div>
+			<h4 className='text-base mb-1'>Memory</h4>
+			<div className='flex items-center gap-x-2 my-2'>
+				<VoidSwitch
+					size='xs'
+					value={!!settingsState.globalSettings.enableMemory}
+					onChange={(newVal) => voidSettingsService.setGlobalSetting('enableMemory', newVal)}
+				/>
+				<span className='text-void-fg-3 text-xs pointer-events-none'>Enable memory retrieval in prompts</span>
+			</div>
+			<div className='text-xs text-void-fg-3 mt-2 mb-1'>Project Memory (one item per line)</div>
+			<VoidInputBox2 className='min-h-[70px] p-2 rounded-sm' initValue={settingsState.globalSettings.projectMemory} multiline onChangeText={(v) => voidSettingsService.setGlobalSetting('projectMemory', v)} />
+			<div className='text-xs text-void-fg-3 mt-2 mb-1'>User Memory (one item per line)</div>
+			<VoidInputBox2 className='min-h-[70px] p-2 rounded-sm' initValue={settingsState.globalSettings.userMemory} multiline onChangeText={(v) => voidSettingsService.setGlobalSetting('userMemory', v)} />
+			<div className='text-xs text-void-fg-3 mt-2 mb-1'>Memory max items</div>
+			<VoidSimpleInputBox
+				value={String(settingsState.globalSettings.memoryMaxItems)}
+				onChangeValue={(v) => {
+					const parsed = Number.parseInt(v, 10)
+					voidSettingsService.setGlobalSetting('memoryMaxItems', Number.isFinite(parsed) && parsed > 0 ? parsed : 8)
+				}}
+				compact={true}
+			/>
+		</div>
+
+		<div>
+			<h4 className='text-base mb-1'>Remote Execution</h4>
+			<div className='flex items-center gap-x-2 my-2'>
+				<VoidSwitch
+					size='xs'
+					value={!!settingsState.globalSettings.enableRemoteExecution}
+					onChange={(newVal) => voidSettingsService.setGlobalSetting('enableRemoteExecution', newVal)}
+				/>
+				<span className='text-void-fg-3 text-xs pointer-events-none'>Enable SSH remote execution tools</span>
+			</div>
+			<div className='text-xs text-void-fg-3 mt-2 mb-1'>SSH allowlist hosts (safe mode, one host per line)</div>
+			<VoidInputBox2 className='min-h-[70px] p-2 rounded-sm' initValue={settingsState.globalSettings.remoteSshHosts} multiline onChangeText={(v) => voidSettingsService.setGlobalSetting('remoteSshHosts', v)} />
+		</div>
+	</div>
+}
+
 const FastApplyMethodDropdown = () => {
 	const accessor = useAccessor()
 	const voidSettingsService = accessor.get('IVoidSettingsService')
@@ -1195,7 +1261,8 @@ export const Settings = () => {
 										<OllamaSetupInstructions sayWeAutoDetect={true} />
 									</div>
 
-									<VoidProviderSettings providerNames={localProviderNames} />
+									<VoidProviderSettings providerNames={localProvidersForUI} />
+									<SettingsForProvider providerName={'llamaCpp'} showProviderTitle={true} showProviderSuggestions={true} />
 								</ErrorBoundary>
 							</div>
 
@@ -1502,6 +1569,11 @@ Alternatively, place a \`.voidrules\` file in the root of your workspace.
 									<ErrorBoundary>
 										<AIInstructionsBox />
 									</ErrorBoundary>
+									<div className='my-4'>
+										<ErrorBoundary>
+											<RulesAndMemorySettings />
+										</ErrorBoundary>
+									</div>
 									{/* --- Disable System Message Toggle --- */}
 									<div className='my-4'>
 										<ErrorBoundary>

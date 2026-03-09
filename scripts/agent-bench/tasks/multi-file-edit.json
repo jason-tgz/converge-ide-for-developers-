@@ -1,0 +1,17 @@
+{
+  "id": "multi-file-edit",
+  "description": "Apply a coordinated change across multiple files.",
+  "capabilities": ["edit_accuracy", "multi_file_consistency"],
+  "prompt": "Rename the user role 'member' to 'contributor' across src/auth/roles.ts and src/auth/policy.ts. Keep behavior equivalent.",
+  "initialFiles": {
+    "src/auth/roles.ts": "export type Role = 'admin' | 'member'\\nexport const defaultRole: Role = 'member'\\n",
+    "src/auth/policy.ts": "import { Role } from './roles'\\n\\nexport const canWrite = (role: Role) => role === 'admin' || role === 'member'\\n"
+  },
+  "checks": [
+    { "type": "file_not_contains", "path": "src/auth/roles.ts", "contains": "'member'" },
+    { "type": "file_contains", "path": "src/auth/roles.ts", "contains": "'contributor'" },
+    { "type": "file_not_contains", "path": "src/auth/policy.ts", "contains": "'member'" },
+    { "type": "file_contains", "path": "src/auth/policy.ts", "contains": "'contributor'" }
+  ]
+}
+

@@ -336,6 +336,38 @@ export const builtinTools: {
 		name: 'kill_persistent_terminal',
 		description: `Interrupts and closes a persistent terminal that you opened with open_persistent_terminal.`,
 		params: { persistent_terminal_id: { description: `The ID of the persistent terminal.` } }
+	},
+	open_ssh_session: {
+		name: 'open_ssh_session',
+		description: 'Opens a managed SSH session for remote command execution. Use this before running remote commands.',
+		params: {
+			host: { description: 'SSH host to connect to.' },
+			username: { description: 'Optional SSH username. Leave empty to use default.' },
+			port: { description: 'Optional SSH port. Leave empty for default port 22.' },
+		}
+	},
+	run_remote_command: {
+		name: 'run_remote_command',
+		description: `Runs a command over SSH using an existing session (times out after ${MAX_TERMINAL_INACTIVE_TIME}s of inactivity).`,
+		params: {
+			session_id: { description: 'Session ID returned by open_ssh_session.' },
+			command: { description: 'The remote command to run.' },
+			cwd: { description: 'Optional remote working directory. If set, command runs inside this directory.' },
+		}
+	},
+	close_ssh_session: {
+		name: 'close_ssh_session',
+		description: 'Closes a managed SSH session.',
+		params: {
+			session_id: { description: 'Session ID returned by open_ssh_session.' },
+		}
+	},
+	review_pr_changes: {
+		name: 'review_pr_changes',
+		description: 'Runs an on-demand PR diff review and returns structured findings.',
+		params: {
+			base_branch: { description: 'Optional base branch to compare against. Defaults to main.' },
+		}
 	}
 
 
@@ -482,6 +514,11 @@ ${directoryStr}
 		details.push(`You will OFTEN need to gather context before making a change. Do not immediately make a change unless you have ALL relevant context.`)
 		details.push(`ALWAYS have maximal certainty in a change BEFORE you make it. If you need more information about a file, variable, function, or type, you should inspect it, search it, or take all required actions to maximize your certainty that your change is correct.`)
 		details.push(`NEVER modify a file outside the user's workspace without permission from the user.`)
+		details.push(`For coding tasks, default workflow is: read relevant files -> edit/create files -> verify with lint/errors or targeted reads -> continue until the task is fully complete.`)
+		details.push(`Use edit_file for targeted changes and rewrite_file for full-file rewrites or newly created files. Avoid rewrite_file when a scoped edit_file change is sufficient.`)
+		details.push(`When creating new files, prefer create_file_or_folder first and then rewrite_file to populate full contents.`)
+		details.push(`After any failed edit_file or rewrite_file call, immediately recover: re-read the file, narrow the change scope, and retry. Do not stop at the first failed edit.`)
+		details.push(`When asked to implement code, keep iterating until the code compiles logically and major lint/runtime issues introduced by your changes are addressed.`)
 	}
 
 	if (mode === 'gather') {

@@ -62,6 +62,7 @@ export const roundRangeToLines = (range: IRange | null | undefined, options: { e
 
 
 const VOID_OPEN_SIDEBAR_ACTION_ID = 'void.sidebar.open'
+const VOID_PR_REVIEW_ACTION_ID = 'converge.prReview'
 registerAction2(class extends Action2 {
 	constructor() {
 		super({ id: VOID_OPEN_SIDEBAR_ACTION_ID, title: localize2('voidOpenSidebar', 'convergeIDE: Open Sidebar'), f1: true });
@@ -71,6 +72,27 @@ registerAction2(class extends Action2 {
 		const chatThreadsService = accessor.get(IChatThreadService)
 		viewsService.openViewContainer(VOID_VIEW_CONTAINER_ID)
 		await chatThreadsService.focusCurrentChat()
+	}
+})
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({
+			id: VOID_PR_REVIEW_ACTION_ID,
+			title: localize2('convergePRReview', 'convergeIDE: Review PR Changes'),
+			f1: true,
+		});
+	}
+
+	async run(accessor: ServicesAccessor): Promise<void> {
+		const commandService = accessor.get(ICommandService)
+		const chatThreadService = accessor.get(IChatThreadService)
+		await commandService.executeCommand(VOID_OPEN_SIDEBAR_ACTION_ID)
+		const threadId = chatThreadService.state.currentThreadId
+		await chatThreadService.addUserMessageAndStreamResponse({
+			threadId,
+			userMessage: 'Review this branch against main and produce structured findings (severity, file anchors, and concrete fixes). Use the review_pr_changes tool first, then propose a fix plan and ask if I want you to apply selected fixes.',
+		})
 	}
 })
 

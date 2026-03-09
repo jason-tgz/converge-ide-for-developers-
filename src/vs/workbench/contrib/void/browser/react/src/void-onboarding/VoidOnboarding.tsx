@@ -101,12 +101,14 @@ type TabName = typeof tabNames[number] | 'Cloud/Other';
 
 // Data for cloud providers tab
 const cloudProviders: ProviderName[] = ['googleVertex', 'liteLLM', 'microsoftAzure', 'awsBedrock', 'openAICompatible'];
+const localProvidersForUI: ProviderName[] = ['ollama', 'vLLM', 'llamaCpp', 'lmStudio'];
+const localProvidersWithoutLlama: ProviderName[] = localProvidersForUI.filter(p => p !== 'llamaCpp');
 
 // Data structures for provider tabs
 const providerNamesOfTab: Record<TabName, ProviderName[]> = {
 	Free: ['gemini', 'openRouter'],
-	Local: localProviderNames,
-	Paid: providerNames.filter(pn => !(['gemini', 'openRouter', ...localProviderNames, ...cloudProviders] as string[]).includes(pn)) as ProviderName[],
+	Local: localProvidersForUI,
+	Paid: providerNames.filter(pn => !(['gemini', 'openRouter', ...localProvidersForUI, ...cloudProviders] as string[]).includes(pn)) as ProviderName[],
 	'Cloud/Other': cloudProviders,
 };
 
@@ -129,6 +131,8 @@ const featureNameMap: { display: string, featureName: FeatureName }[] = [
 const AddProvidersPage = ({ pageIndex, setPageIndex }: { pageIndex: number, setPageIndex: (index: number) => void }) => {
 	const [currentTab, setCurrentTab] = useState<TabName>('Free');
 	const settingsState = useSettingsState();
+	const accessor = useAccessor();
+	const commandService = accessor.get('ICommandService');
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
 	// Clear error message after 5 seconds
@@ -198,9 +202,23 @@ const AddProvidersPage = ({ pageIndex, setPageIndex }: { pageIndex: number, setP
 			<div className="w-full max-w-xl mt-4 mb-10">
 				<div className="text-4xl font-light my-4 w-full">{currentTab}</div>
 				<div className="text-sm opacity-80 text-void-fg-3 my-4 w-full">{descriptionOfTab[currentTab]}</div>
+				<div className="flex flex-wrap gap-2 my-2">
+					<button
+						className="px-3 py-1.5 rounded-md bg-void-bg-2 hover:bg-void-bg-2/80 text-void-fg-1 text-sm"
+						onClick={() => commandService.executeCommand('git.clone')}
+					>
+						Open GitHub Repository
+					</button>
+					<button
+						className="px-3 py-1.5 rounded-md bg-void-bg-2 hover:bg-void-bg-2/80 text-void-fg-1 text-sm"
+						onClick={() => commandService.executeCommand('workbench.action.files.openFolder')}
+					>
+						Open Folder
+					</button>
+				</div>
 			</div>
 
-			{providerNamesOfTab[currentTab].map((providerName) => (
+			{(currentTab === 'Local' ? localProvidersWithoutLlama : providerNamesOfTab[currentTab]).map((providerName) => (
 				<div key={providerName} className="w-full max-w-xl mb-10">
 					<div className="text-xl mb-2">
 						Add {displayInfoOfProviderName(providerName).title}
@@ -228,6 +246,14 @@ const AddProvidersPage = ({ pageIndex, setPageIndex }: { pageIndex: number, setP
 					{providerName === 'ollama' && <OllamaSetupInstructions />}
 				</div>
 			))}
+			{currentTab === 'Local' && (
+				<div key="llamaCpp-explicit" className="w-full max-w-xl mb-10">
+					<div className="text-xl mb-2">Add llama.cpp</div>
+					<div>
+						<SettingsForProvider providerName={'llamaCpp'} showProviderTitle={false} showProviderSuggestions={true} />
+					</div>
+				</div>
+			)}
 
 			{(currentTab === 'Local' || currentTab === 'Cloud/Other') && (
 				<div className="w-full max-w-xl mt-8 bg-void-bg-2/50 rounded-lg p-6 border border-void-border-4">
@@ -239,7 +265,7 @@ const AddProvidersPage = ({ pageIndex, setPageIndex }: { pageIndex: number, setP
 						<div className="text-sm opacity-80 text-void-fg-3 my-4 w-full">Local models should be detected automatically. You can add custom models below.</div>
 					)}
 
-					{currentTab === 'Local' && <ModelDump filteredProviders={localProviderNames} />}
+					{currentTab === 'Local' && <ModelDump filteredProviders={localProvidersForUI} />}
 					{currentTab === 'Cloud/Other' && <ModelDump filteredProviders={cloudProviders} />}
 				</div>
 			)}

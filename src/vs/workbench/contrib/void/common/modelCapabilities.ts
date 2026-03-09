@@ -48,6 +48,9 @@ export const defaultProviderSettings = {
 	lmStudio: {
 		endpoint: 'http://localhost:1234',
 	},
+	llamaCpp: {
+		endpoint: 'http://127.0.0.1:8080',
+	},
 	liteLLM: { // https://docs.litellm.ai/docs/providers/openai_compatible
 		endpoint: '',
 	},
@@ -114,6 +117,7 @@ export const defaultModelsOfProvider = {
 	vLLM: [ // autodetected
 	],
 	lmStudio: [], // autodetected
+	llamaCpp: [], // autodetected
 
 	openRouter: [ // https://openrouter.ai/models
 		// 'anthropic/claude-3.7-sonnet:thinking',
@@ -1470,6 +1474,7 @@ const modelSettingsOfProvider: { [providerName in ProviderName]: VoidStaticProvi
 
 	liteLLM: liteLLMSettings,
 	lmStudio: lmStudioSettings,
+	llamaCpp: openaiCompatible,
 
 	googleVertex: googleVertexSettings,
 	microsoftAzure: microsoftAzureSettings,

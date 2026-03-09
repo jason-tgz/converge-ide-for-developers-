@@ -16,7 +16,7 @@ type UnionOfKeys<T> = T extends T ? keyof T : never;
 export type ProviderName = keyof typeof defaultProviderSettings
 export const providerNames = Object.keys(defaultProviderSettings) as ProviderName[]
 
-export const localProviderNames = ['ollama', 'vLLM', 'lmStudio'] satisfies ProviderName[] // all local names
+export const localProviderNames = ['ollama', 'vLLM', 'lmStudio', 'llamaCpp'] satisfies ProviderName[] // all local names
 export const nonlocalProviderNames = providerNames.filter((name) => !(localProviderNames as string[]).includes(name)) // all non-local names
 
 type CustomSettingName = UnionOfKeys<typeof defaultProviderSettings[ProviderName]>
@@ -82,6 +82,9 @@ export const displayInfoOfProviderName = (providerName: ProviderName): DisplayIn
 	else if (providerName === 'lmStudio') {
 		return { title: 'LM Studio', }
 	}
+	else if (providerName === 'llamaCpp') {
+		return { title: 'llama.cpp', }
+	}
 	else if (providerName === 'openAICompatible') {
 		return { title: 'OpenAI-Compatible', }
 	}
@@ -127,6 +130,7 @@ export const subTextMdOfProviderName = (providerName: ProviderName): string => {
 	if (providerName === 'ollama') return 'Read more about custom [Endpoints here](https://github.com/ollama/ollama/blob/main/docs/faq.md#how-can-i-expose-ollama-on-my-network).'
 	if (providerName === 'vLLM') return 'Read more about custom [Endpoints here](https://docs.vllm.ai/en/latest/getting_started/quickstart.html#openai-compatible-server).'
 	if (providerName === 'lmStudio') return 'Read more about custom [Endpoints here](https://lmstudio.ai/docs/app/api/endpoints/openai).'
+	if (providerName === 'llamaCpp') return 'Use llama.cpp server mode with OpenAI-compatible endpoint (typically [http://127.0.0.1:8080](http://127.0.0.1:8080)).'
 	if (providerName === 'liteLLM') return 'Read more about endpoints [here](https://docs.litellm.ai/docs/providers/openai_compatible).'
 
 	throw new Error(`subTextMdOfProviderName: Unknown provider name: "${providerName}"`)
@@ -166,6 +170,7 @@ export const displayInfoOfSettingName = (providerName: ProviderName, settingName
 			title: providerName === 'ollama' ? 'Endpoint' :
 				providerName === 'vLLM' ? 'Endpoint' :
 					providerName === 'lmStudio' ? 'Endpoint' :
+						providerName === 'llamaCpp' ? 'Endpoint' :
 						providerName === 'openAICompatible' ? 'baseURL' : // (do not include /chat/completions)
 							providerName === 'googleVertex' ? 'baseURL' :
 								providerName === 'microsoftAzure' ? 'baseURL' :
@@ -175,6 +180,7 @@ export const displayInfoOfSettingName = (providerName: ProviderName, settingName
 
 			placeholder: providerName === 'ollama' ? defaultProviderSettings.ollama.endpoint
 				: providerName === 'vLLM' ? defaultProviderSettings.vLLM.endpoint
+					: providerName === 'llamaCpp' ? defaultProviderSettings.llamaCpp.endpoint
 					: providerName === 'openAICompatible' ? 'https://my-website.com/v1'
 						: providerName === 'lmStudio' ? defaultProviderSettings.lmStudio.endpoint
 							: providerName === 'liteLLM' ? 'http://localhost:4000'
@@ -302,6 +308,12 @@ export const defaultSettingsOfProvider: SettingsOfProvider = {
 		...defaultCustomSettings,
 		...defaultProviderSettings.lmStudio,
 		...modelInfoOfDefaultModelNames(defaultModelsOfProvider.lmStudio),
+		_didFillInProviderSettings: undefined,
+	},
+	llamaCpp: {
+		...defaultCustomSettings,
+		...defaultProviderSettings.llamaCpp,
+		...modelInfoOfDefaultModelNames(defaultModelsOfProvider.llamaCpp),
 		_didFillInProviderSettings: undefined,
 	},
 	groq: { // aggregator (serves models from multiple providers)
@@ -442,6 +454,9 @@ export type ExecutionSafetyMode = 'safe' | 'yolo'
 export type GlobalSettings = {
 	autoRefreshModels: boolean;
 	aiInstructions: string;
+	userRules: string;
+	teamRules: string;
+	enableProjectRules: boolean;
 	enableAutocomplete: boolean;
 	syncApplyToChat: boolean;
 	syncSCMToChat: boolean;
@@ -454,11 +469,20 @@ export type GlobalSettings = {
 	disableSystemMessage: boolean;
 	autoAcceptLLMChanges: boolean;
 	executionSafetyMode: ExecutionSafetyMode;
+	enableMemory: boolean;
+	projectMemory: string;
+	userMemory: string;
+	memoryMaxItems: number;
+	enableRemoteExecution: boolean;
+	remoteSshHosts: string;
 }
 
 export const defaultGlobalSettings: GlobalSettings = {
 	autoRefreshModels: true,
 	aiInstructions: '',
+	userRules: '',
+	teamRules: '',
+	enableProjectRules: true,
 	enableAutocomplete: false,
 	syncApplyToChat: true,
 	syncSCMToChat: true,
@@ -471,6 +495,12 @@ export const defaultGlobalSettings: GlobalSettings = {
 	disableSystemMessage: false,
 	autoAcceptLLMChanges: false,
 	executionSafetyMode: 'safe',
+	enableMemory: true,
+	projectMemory: '',
+	userMemory: '',
+	memoryMaxItems: 8,
+	enableRemoteExecution: false,
+	remoteSshHosts: '',
 }
 
 export type GlobalSettingName = keyof GlobalSettings

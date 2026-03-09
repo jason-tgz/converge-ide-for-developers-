@@ -14,6 +14,7 @@ import { IMetricsService } from './metricsService.js';
 import { defaultProviderSettings, getModelCapabilities, ModelOverrides } from './modelCapabilities.js';
 import { VOID_SETTINGS_STORAGE_KEY } from './storageKeys.js';
 import { defaultSettingsOfProvider, FeatureName, ProviderName, ModelSelectionOfFeature, SettingsOfProvider, SettingName, providerNames, ModelSelection, modelSelectionsEqual, featureNames, VoidStatefulModelInfo, GlobalSettings, GlobalSettingName, defaultGlobalSettings, ModelSelectionOptions, OptionsOfModelSelection, ChatMode, OverridesOfModel, defaultOverridesOfModel, MCPUserStateOfName as MCPUserStateOfName, MCPUserState } from './voidSettingsTypes.js';
+import { safeParseJson } from './helpers/safeParse.js';
 
 
 // name is the name in the dropdown
@@ -294,6 +295,18 @@ class VoidSettingsService extends Disposable implements IVoidSettingsService {
 			if (readS.globalSettings.autoAcceptLLMChanges === undefined) readS.globalSettings.autoAcceptLLMChanges = false;
 			// add execution safety mode feature (safe default)
 			if (readS.globalSettings.executionSafetyMode === undefined) readS.globalSettings.executionSafetyMode = 'safe';
+			// layered rules additions
+			if (readS.globalSettings.userRules === undefined) readS.globalSettings.userRules = '';
+			if (readS.globalSettings.teamRules === undefined) readS.globalSettings.teamRules = '';
+			if (readS.globalSettings.enableProjectRules === undefined) readS.globalSettings.enableProjectRules = true;
+			// memory additions
+			if (readS.globalSettings.enableMemory === undefined) readS.globalSettings.enableMemory = true;
+			if (readS.globalSettings.projectMemory === undefined) readS.globalSettings.projectMemory = '';
+			if (readS.globalSettings.userMemory === undefined) readS.globalSettings.userMemory = '';
+			if (readS.globalSettings.memoryMaxItems === undefined) readS.globalSettings.memoryMaxItems = 8;
+			// remote execution additions
+			if (readS.globalSettings.enableRemoteExecution === undefined) readS.globalSettings.enableRemoteExecution = false;
+			if (readS.globalSettings.remoteSshHosts === undefined) readS.globalSettings.remoteSshHosts = '';
 		}
 		catch (e) {
 			readS = defaultState()
@@ -356,7 +369,7 @@ class VoidSettingsService extends Disposable implements IVoidSettingsService {
 			return defaultState()
 
 		const stateStr = await this._encryptionService.decrypt(encryptedState)
-		const state = JSON.parse(stateStr)
+		const state = safeParseJson(stateStr, defaultState())
 		return state
 	}
 

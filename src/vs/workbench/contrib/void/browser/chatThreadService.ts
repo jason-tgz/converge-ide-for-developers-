@@ -718,7 +718,13 @@ class ChatThreadService extends Disposable implements IChatThreadService {
 			resolveInterruptor(() => { }) // resolve for the sake of it
 			if (interrupted) { return { interrupted: true } } // the tool result is added where we interrupt, not here
 
-			const errorMessage = getErrorMessage(error)
+			let errorMessage = getErrorMessage(error)
+			if (toolName === 'edit_file') {
+				errorMessage += '\n\nRecovery tips: read the target file again, generate fewer search/replace blocks, keep exact whitespace/indentation matches, and retry with only the smallest necessary edits.'
+			}
+			if (toolName === 'rewrite_file') {
+				errorMessage += '\n\nRecovery tips: read the file first, then rewrite the full file content in one pass and ensure all required imports/exports remain present.'
+			}
 			this._updateLatestTool(threadId, { role: 'tool', type: 'tool_error', params: toolParams, result: errorMessage, name: toolName, content: errorMessage, id: toolId, rawParams: opts.unvalidatedToolParams, mcpServerName })
 			return {}
 		}

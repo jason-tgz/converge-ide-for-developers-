@@ -1,0 +1,15 @@
+{
+  "id": "create-file-basic",
+  "description": "Create a new utility file with expected exports.",
+  "capabilities": ["edit_accuracy", "file_creation"],
+  "prompt": "Create a new file at src/utils/math.ts with exported functions add(a:number,b:number) and subtract(a:number,b:number). Add a short file header comment. Do not modify other files.",
+  "initialFiles": {
+    "src/index.ts": "export const hello = 'world'\\n"
+  },
+  "checks": [
+    { "type": "file_exists", "path": "src/utils/math.ts" },
+    { "type": "file_contains", "path": "src/utils/math.ts", "contains": "export const add" },
+    { "type": "file_contains", "path": "src/utils/math.ts", "contains": "export const subtract" }
+  ]
+}
+

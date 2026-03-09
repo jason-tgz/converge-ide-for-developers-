@@ -1,0 +1,15 @@
+{
+  "id": "fix-lint-loop",
+  "description": "Fix common lint issues in a single pass.",
+  "capabilities": ["edit_accuracy", "recovery", "lint_hygiene"],
+  "prompt": "Fix lint issues in src/lint/sample.ts: remove debug logs and replace any `any` with safer typing while preserving behavior.",
+  "initialFiles": {
+    "src/lint/sample.ts": "export const parseInput = (raw: any) => {\\n\\tconsole.log('debug', raw)\\n\\tif (!raw) return null\\n\\treturn { value: raw.value }\\n}\\n"
+  },
+  "checks": [
+    { "type": "file_not_contains", "path": "src/lint/sample.ts", "contains": "console.log" },
+    { "type": "file_not_contains", "path": "src/lint/sample.ts", "contains": ": any" },
+    { "type": "file_contains", "path": "src/lint/sample.ts", "contains": "parseInput" }
+  ]
+}
+

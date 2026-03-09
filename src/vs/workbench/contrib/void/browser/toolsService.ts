@@ -19,6 +19,7 @@ import { RawToolParamsObj } from '../common/sendLLMMessageTypes.js'
 import { MAX_CHILDREN_URIs_PAGE, MAX_FILE_CHARS_PAGE, MAX_TERMINAL_BG_COMMAND_TIME, MAX_TERMINAL_INACTIVE_TIME } from '../common/prompt/prompts.js'
 import { IVoidSettingsService } from '../common/voidSettingsService.js'
 import { generateUuid } from '../../../../base/common/uuid.js'
+import { IRemoteExecutionService } from './remoteExecutionService.js'
 
 
 // tool use for AI
@@ -36,6 +37,16 @@ const validateStr = (argName: string, value: unknown) => {
 	if (typeof value !== 'string') throw new Error(`Invalid LLM output format: ${argName} must be a string, but its type is "${typeof value}". Full value: ${JSON.stringify(value)}.`)
 	return value
 }
+
+const validateCommandString = (value: unknown) => {
+	const command = validateStr('command', value).trim()
+	if (!command) throw new Error('Invalid LLM output format: command cannot be empty.')
+	if (command.length > 4000) throw new Error('Invalid LLM output format: command is too long.')
+	if (command.includes('\0')) throw new Error('Invalid LLM output format: command contains invalid null byte.')
+	return command
+}
+
+const shellEscapeSingle = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`
 
 
 // We are NOT checking to make sure in workspace
@@ -117,6 +128,14 @@ const validateBoolean = (b: unknown, opts: { default: boolean }) => {
 	return opts.default
 }
 
+const withLineNumbers = (content: string, startLineNumber: number) => {
+	if (!content) return ''
+	const lines = content.split('\n')
+	return lines
+		.map((line, idx) => `${startLineNumber + idx}: ${line}`)
+		.join('\n')
+}
+
 
 const checkIfIsFolder = (uriStr: string) => {
 	uriStr = uriStr.trim()
@@ -153,6 +172,7 @@ export class ToolsService implements IToolsService {
 		@IDirectoryStrService private readonly directoryStrService: IDirectoryStrService,
 		@IMarkerService private readonly markerService: IMarkerService,
 		@IVoidSettingsService private readonly voidSettingsService: IVoidSettingsService,
+		@IRemoteExecutionService private readonly remoteExecutionService: IRemoteExecutionService,
 	) {
 		const queryBuilder = instantiationService.createInstance(QueryBuilder);
 
@@ -267,14 +287,14 @@ export class ToolsService implements IToolsService {
 
 			run_command: (params: RawToolParamsObj) => {
 				const { command: commandUnknown, cwd: cwdUnknown } = params
-				const command = validateStr('command', commandUnknown)
+				const command = validateCommandString(commandUnknown)
 				const cwd = validateOptionalStr('cwd', cwdUnknown)
 				const terminalId = generateUuid()
 				return { command, cwd, terminalId }
 			},
 			run_persistent_command: (params: RawToolParamsObj) => {
 				const { command: commandUnknown, persistent_terminal_id: persistentTerminalIdUnknown } = params;
-				const command = validateStr('command', commandUnknown);
+				const command = validateCommandString(commandUnknown);
 				const persistentTerminalId = validateProposedTerminalId(persistentTerminalIdUnknown)
 				return { command, persistentTerminalId };
 			},
@@ -288,6 +308,28 @@ export class ToolsService implements IToolsService {
 				const { persistent_terminal_id: terminalIdUnknown } = params;
 				const persistentTerminalId = validateProposedTerminalId(terminalIdUnknown);
 				return { persistentTerminalId };
+			},
+			open_ssh_session: (params: RawToolParamsObj) => {
+				const host = validateStr('host', params.host).trim();
+				const username = validateOptionalStr('username', params.username);
+				const port = validateNumber(params.port, { default: null });
+				return { host, username, port };
+			},
+			run_remote_command: (params: RawToolParamsObj) => {
+				const sessionId = validateStr('session_id', params.session_id).trim();
+				const command = validateCommandString(params.command);
+				const cwd = validateOptionalStr('cwd', params.cwd);
+				const terminalId = generateUuid();
+				return { sessionId, command, cwd, terminalId };
+			},
+			close_ssh_session: (params: RawToolParamsObj) => {
+				const sessionId = validateStr('session_id', params.session_id).trim();
+				return { sessionId };
+			},
+			review_pr_changes: (params: RawToolParamsObj) => {
+				const baseBranch = validateOptionalStr('base_branch', params.base_branch);
+				const terminalId = generateUuid();
+				return { baseBranch, terminalId };
 			},
 
 		}
@@ -461,10 +503,63 @@ export class ToolsService implements IToolsService {
 				await this.terminalToolService.killPersistentTerminal(persistentTerminalId)
 				return { result: {} }
 			},
+			open_ssh_session: async ({ host, username, port }) => {
+				const session = this.remoteExecutionService.openSession({ host, username, port });
+				this.remoteExecutionService.ensureRemoteAllowed(session);
+				return { result: { sessionId: session.sessionId, target: this.remoteExecutionService.sshTarget(session) } };
+			},
+			run_remote_command: async ({ sessionId, command, cwd, terminalId }) => {
+				const session = this.remoteExecutionService.getSession(sessionId);
+				if (!session) throw new Error(`Remote session "${sessionId}" was not found.`);
+				this.remoteExecutionService.ensureRemoteAllowed(session);
+
+				const target = this.remoteExecutionService.sshTarget(session);
+				const portPart = session.port ? `-p ${session.port} ` : '';
+				const remoteCommand = cwd ? `cd ${shellEscapeSingle(cwd)} && ${command}` : command;
+				const sshCommand = `ssh ${portPart}${shellEscapeSingle(target)} ${shellEscapeSingle(remoteCommand)}`;
+				const { resPromise, interrupt } = await this.terminalToolService.runCommand(sshCommand, { type: 'temporary', cwd: null, terminalId });
+				return {
+					result: resPromise.then(res => ({ ...res, target })),
+					interruptTool: interrupt
+				};
+			},
+			close_ssh_session: async ({ sessionId }) => {
+				this.remoteExecutionService.closeSession(sessionId);
+				return { result: {} };
+			},
+			review_pr_changes: async ({ baseBranch, terminalId }) => {
+				const base = (baseBranch ?? 'main').trim() || 'main';
+				const reviewCommand = `git diff --name-only ${base}...HEAD && echo '__VOID_SPLIT__' && git diff --unified=0 ${base}...HEAD`;
+				const { resPromise, interrupt } = await this.terminalToolService.runCommand(reviewCommand, { type: 'temporary', cwd: null, terminalId });
+				const result = resPromise.then(({ result: output, resolveReason }) => {
+					const [filePart, diffPart = ''] = output.split('__VOID_SPLIT__');
+					const files = filePart
+						.split('\n')
+						.map(s => s.trim())
+						.filter(s => !!s && !s.startsWith('$ '));
+					const risks: string[] = [];
+					if (/TODO|FIXME/i.test(diffPart)) risks.push('Found TODO/FIXME markers in the diff.');
+					if (/console\.log\(/.test(diffPart)) risks.push('Found console.log statements; verify debug logs are removed.');
+					if (/password|secret|token/i.test(diffPart)) risks.push('Potential secret-sensitive terms changed; manually verify no credentials are exposed.');
+					if (files.length > 20) risks.push(`Large scope PR (${files.length} files changed), increase review depth.`);
+					const findings = risks.length ? risks.map((r, i) => `${i + 1}. ${r}`).join('\n') : 'No high-signal heuristic findings detected.';
+					return { findings, files, diffSummary: diffPart.slice(0, 8000) || '(no diff output)', resolveReason };
+				});
+				return { result, interruptTool: interrupt };
+			},
 		}
 
 
 		const nextPageStr = (hasNextPage: boolean) => hasNextPage ? '\n\n(more on next page...)' : ''
+		const previewOfFile = (uri: URI) => {
+			const { model } = voidModelService.getModel(uri)
+			if (!model) return null
+			const full = model.getValue(EndOfLinePreference.LF)
+			const maxChars = 1200
+			const preview = full.slice(0, maxChars)
+			const truncated = full.length > maxChars
+			return { preview, truncated, totalLen: full.length, totalLines: model.getLineCount() }
+		}
 
 		const stringifyLintErrors = (lintErrors: LintErrorItem[]) => {
 			return lintErrors
@@ -476,7 +571,9 @@ export class ToolsService implements IToolsService {
 		// given to the LLM after the call for successful tool calls
 		this.stringOfResult = {
 			read_file: (params, result) => {
-				return `${params.uri.fsPath}\n\`\`\`\n${result.fileContents}\n\`\`\`${nextPageStr(result.hasNextPage)}${result.hasNextPage ? `\nMore info because truncated: this file has ${result.totalNumLines} lines, or ${result.totalFileLen} characters.` : ''}`
+				const startLine = params.startLine ?? 1
+				const lineNumbered = withLineNumbers(result.fileContents, startLine)
+				return `${params.uri.fsPath}\n\`\`\`\n${lineNumbered}\n\`\`\`${nextPageStr(result.hasNextPage)}${result.hasNextPage ? `\nMore info because truncated: this file has ${result.totalNumLines} lines, or ${result.totalFileLen} characters.` : ''}`
 			},
 			ls_dir: (params, result) => {
 				const dirTreeStr = stringifyDirectoryTree1Deep(params, result)
@@ -507,7 +604,14 @@ export class ToolsService implements IToolsService {
 			},
 			// ---
 			create_file_or_folder: (params, result) => {
-				return `URI ${params.uri.fsPath} successfully created.`
+				if (params.isFolder) {
+					return `Folder ${params.uri.fsPath} was created successfully.`
+				}
+				const preview = previewOfFile(params.uri)
+				const previewStr = preview
+					? `\n\nFile snapshot:\n\`\`\`\n${preview.preview}${preview.truncated ? '\n... (truncated)' : ''}\n\`\`\`\n(total: ${preview.totalLines} lines, ${preview.totalLen} chars)`
+					: ''
+				return `File ${params.uri.fsPath} was created successfully.${previewStr}`
 			},
 			delete_file_or_folder: (params, result) => {
 				return `URI ${params.uri.fsPath} successfully deleted.`
@@ -518,8 +622,11 @@ export class ToolsService implements IToolsService {
 						(result.lintErrors ? ` Lint errors found after change:\n${stringifyLintErrors(result.lintErrors)}.\nIf this is related to a change made while calling this tool, you might want to fix the error.`
 							: ` No lint errors found.`)
 						: '')
-
-				return `Change successfully made to ${params.uri.fsPath}.${lintErrsString}`
+				const preview = previewOfFile(params.uri)
+				const previewStr = preview
+					? `\n\nUpdated file snapshot:\n\`\`\`\n${preview.preview}${preview.truncated ? '\n... (truncated)' : ''}\n\`\`\`\n(total: ${preview.totalLines} lines, ${preview.totalLen} chars)`
+					: ''
+				return `Change successfully made to ${params.uri.fsPath}.${lintErrsString}${previewStr}`
 			},
 			rewrite_file: (params, result) => {
 				const lintErrsString = (
@@ -527,8 +634,11 @@ export class ToolsService implements IToolsService {
 						(result.lintErrors ? ` Lint errors found after change:\n${stringifyLintErrors(result.lintErrors)}.\nIf this is related to a change made while calling this tool, you might want to fix the error.`
 							: ` No lint errors found.`)
 						: '')
-
-				return `Change successfully made to ${params.uri.fsPath}.${lintErrsString}`
+				const preview = previewOfFile(params.uri)
+				const previewStr = preview
+					? `\n\nUpdated file snapshot:\n\`\`\`\n${preview.preview}${preview.truncated ? '\n... (truncated)' : ''}\n\`\`\`\n(total: ${preview.totalLines} lines, ${preview.totalLen} chars)`
+					: ''
+				return `Change successfully made to ${params.uri.fsPath}.${lintErrsString}${previewStr}`
 			},
 			run_command: (params, result) => {
 				const { resolveReason, result: result_, } = result
@@ -563,6 +673,19 @@ export class ToolsService implements IToolsService {
 			},
 			kill_persistent_terminal: (params, _result) => {
 				return `Successfully closed terminal "${params.persistentTerminalId}".`;
+			},
+			open_ssh_session: (_params, result) => {
+				return `Opened SSH session ${result.sessionId} for target ${result.target}.`;
+			},
+			run_remote_command: (params, result) => {
+				return `[remote ${result.target}] ${this.stringOfResult.run_command({ command: params.command, cwd: null, terminalId: params.terminalId }, { result: result.result, resolveReason: result.resolveReason })}`;
+			},
+			close_ssh_session: (params, _result) => {
+				return `Closed SSH session "${params.sessionId}".`;
+			},
+			review_pr_changes: (_params, result) => {
+				const filesPreview = result.files.slice(0, 20).join('\n');
+				return `PR review findings:\n${result.findings}\n\nChanged files:\n${filesPreview || '(none)'}\n\nDiff excerpt:\n${result.diffSummary}`;
 			},
 		}
 

@@ -1,0 +1,15 @@
+{
+  "id": "refactor-function",
+  "description": "Refactor a function to remove duplication and improve naming.",
+  "capabilities": ["edit_accuracy", "refactor_quality"],
+  "prompt": "Refactor src/core/format.ts to avoid duplicate trim/normalize logic by extracting a helper function, while preserving behavior.",
+  "initialFiles": {
+    "src/core/format.ts": "export const formatName = (raw: string) => {\\n\\tconst cleaned = raw.trim().replace(/\\\\s+/g, ' ')\\n\\treturn cleaned.toLowerCase()\\n}\\n\\nexport const formatTitle = (raw: string) => {\\n\\tconst cleaned = raw.trim().replace(/\\\\s+/g, ' ')\\n\\treturn cleaned\\n}\\n"
+  },
+  "checks": [
+    { "type": "file_contains", "path": "src/core/format.ts", "contains": "const normalizeWhitespace" },
+    { "type": "file_contains", "path": "src/core/format.ts", "contains": "formatName" },
+    { "type": "file_contains", "path": "src/core/format.ts", "contains": "formatTitle" }
+  ]
+}
+
