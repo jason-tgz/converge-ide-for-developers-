@@ -411,7 +411,7 @@ class ChatThreadService extends Disposable implements IChatThreadService {
 			const threads = this._convertThreadDataFromStorage(threadsStr);
 			return threads
 		} catch (error) {
-			console.warn('Void Chat: Failed to parse persisted thread data. Falling back to empty state.', error)
+			console.warn('convergeIDE Chat: Failed to parse persisted thread data. Falling back to empty state.', error)
 			return null
 		}
 	}
