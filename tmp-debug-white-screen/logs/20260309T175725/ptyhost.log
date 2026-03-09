@@ -1,4 +1,0 @@
-2026-03-09 17:58:27.239 [trace] [RPC Request] PtyService#refreshIgnoreProcessNames(["starship","oh-my-posh","bash","zsh"])
-2026-03-09 17:58:27.240 [trace] [RPC Response] PtyService#refreshIgnoreProcessNames undefined
-2026-03-09 17:58:27.240 [trace] [RPC Request] PtyService#setTerminalLayoutInfo({"workspaceId":"1773043046212","tabs":[]})
-2026-03-09 17:58:27.240 [trace] [RPC Response] PtyService#setTerminalLayoutInfo undefined
