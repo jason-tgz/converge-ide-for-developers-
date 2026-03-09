@@ -83,6 +83,9 @@ export class TerminalToolService extends Disposable implements ITerminalToolServ
 			const d = terminal.onExit(() => {
 				const terminalId = idOfPersistentTerminalName(terminal.title)
 				if (terminalId !== null && (terminalId in this.persistentTerminalInstanceOfId)) delete this.persistentTerminalInstanceOfId[terminalId]
+				for (const [tempId, tempTerminal] of Object.entries(this.temporaryTerminalInstanceOfId)) {
+					if (tempTerminal === terminal) delete this.temporaryTerminalInstanceOfId[tempId]
+				}
 				d.dispose()
 			})
 		}
@@ -274,7 +277,7 @@ export class TerminalToolService extends Disposable implements ITerminalToolServ
 		}
 		else {
 			const { cwd } = params
-			terminal = await this._createTerminal({ cwd: cwd, config: undefined, hidden: true })
+			terminal = await this._createTerminal({ cwd: cwd, config: { name: 'convergeIDE Command' }, hidden: false })
 			this.temporaryTerminalInstanceOfId[params.terminalId] = terminal
 		}
 
@@ -287,11 +290,9 @@ export class TerminalToolService extends Disposable implements ITerminalToolServ
 		}
 
 		const waitForResult = async () => {
-			if (isPersistent) {
-				// focus the terminal about to run
-				this.terminalService.setActiveInstance(terminal)
-				await this.terminalService.focusActiveInstance()
-			}
+			// focus the terminal about to run so users can watch commands execute
+			this.terminalService.setActiveInstance(terminal)
+			await this.terminalService.focusActiveInstance()
 			let result: string = ''
 			let resolveReason: TerminalResolveReason | undefined
 
@@ -353,10 +354,6 @@ export class TerminalToolService extends Disposable implements ITerminalToolServ
 			if (resolveReason?.type === 'timeout') {
 				const terminalId = isPersistent ? params.persistentTerminalId : params.terminalId
 				result = await this.readTerminal(terminalId)
-			}
-
-			if (!isPersistent) {
-				interrupt()
 			}
 
 			if (!resolveReason) throw new Error('Unexpected internal error: Promise.any should have resolved with a reason.')

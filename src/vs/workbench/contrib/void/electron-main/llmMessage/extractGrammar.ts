@@ -260,6 +260,36 @@ const parseXMLPrefixToToolCall = <T extends ToolName,>(toolName: T, toolId: stri
 	}
 }
 
+const parsePlainTextToolCall = (
+	fullText: string,
+	tools: InternalToolInfo[],
+	toolOfToolName: ToolOfToolName,
+	toolId: string,
+): { toolCall: RawToolCallObj, startIdx: number } | null => {
+	let bestMatch: { toolName: ToolName, startIdx: number } | null = null
+
+	for (const tool of tools) {
+		const escapedName = tool.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+		const re = new RegExp(`(^|\\n)\\s*${escapedName}\\s*\\n`)
+		const m = re.exec(fullText)
+		if (!m || m.index === undefined) continue
+		const startIdx = m.index + m[1].length
+		if (!bestMatch || startIdx > bestMatch.startIdx) {
+			bestMatch = { toolName: tool.name as ToolName, startIdx }
+		}
+	}
+
+	if (!bestMatch) return null
+
+	const tail = fullText.substring(bestMatch.startIdx + bestMatch.toolName.length).trimStart()
+	const xmlWrapped = `<${bestMatch.toolName}>\n${tail}\n</${bestMatch.toolName}>`
+	const parsed = parseXMLPrefixToToolCall(bestMatch.toolName, toolId, xmlWrapped, toolOfToolName)
+
+	// Require at least one parsed param to avoid false positives on plain prose.
+	if (!parsed.doneParams.length && Object.keys(parsed.rawParams).length === 0) return null
+	return { toolCall: { ...parsed, isDone: true }, startIdx: bestMatch.startIdx }
+}
+
 export const extractXMLToolsWrapper = (
 	onText: OnText,
 	onFinalMessage: OnFinalMessage,
@@ -347,7 +377,19 @@ export const extractXMLToolsWrapper = (
 		newOnText({ ...params })
 
 		fullText = fullText.trimEnd()
-		const toolCall = latestToolCall
+		let toolCall = latestToolCall
+
+		// Fallback for models that emit:
+		// tool_name
+		// <param>...</param>
+		// instead of <tool_name>...</tool_name>.
+		if (!toolCall) {
+			const plainToolCall = parsePlainTextToolCall(trueFullText, tools, toolOfToolName, toolId)
+			if (plainToolCall) {
+				toolCall = plainToolCall.toolCall
+				fullText = trueFullText.substring(0, plainToolCall.startIdx).trimEnd()
+			}
+		}
 
 		// console.log('final message!!!', trueFullText)
 		// console.log('----- returning ----\n', fullText)

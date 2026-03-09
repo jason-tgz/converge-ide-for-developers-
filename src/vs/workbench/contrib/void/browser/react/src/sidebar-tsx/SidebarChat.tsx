@@ -1413,10 +1413,15 @@ const titleOfBuiltinToolName = {
 	'edit_file': { done: `Edited file`, proposed: 'Edit file', running: loadingTitleWrapper('Editing file') },
 	'rewrite_file': { done: `Wrote file`, proposed: 'Write file', running: loadingTitleWrapper('Writing file') },
 	'run_command': { done: `Ran terminal`, proposed: 'Run terminal', running: loadingTitleWrapper('Running terminal') },
+	'read_terminal': { done: 'Read terminal', proposed: 'Read terminal', running: loadingTitleWrapper('Reading terminal') },
 	'run_persistent_command': { done: `Ran terminal`, proposed: 'Run terminal', running: loadingTitleWrapper('Running terminal') },
 
 	'open_persistent_terminal': { done: `Opened terminal`, proposed: 'Open terminal', running: loadingTitleWrapper('Opening terminal') },
 	'kill_persistent_terminal': { done: `Killed terminal`, proposed: 'Kill terminal', running: loadingTitleWrapper('Killing terminal') },
+	'open_ssh_session': { done: 'Opened SSH session', proposed: 'Open SSH session', running: loadingTitleWrapper('Opening SSH session') },
+	'run_remote_command': { done: 'Ran remote command', proposed: 'Run remote command', running: loadingTitleWrapper('Running remote command') },
+	'close_ssh_session': { done: 'Closed SSH session', proposed: 'Close SSH session', running: loadingTitleWrapper('Closing SSH session') },
+	'review_pr_changes': { done: 'Reviewed PR changes', proposed: 'Review PR changes', running: loadingTitleWrapper('Reviewing PR changes') },
 
 	'read_lint_errors': { done: `Read lint errors`, proposed: 'Read lint errors', running: loadingTitleWrapper('Reading lint errors') },
 	'search_in_file': { done: 'Searched in file', proposed: 'Search in file', running: loadingTitleWrapper('Searching in file') },
@@ -1448,9 +1453,11 @@ const getTitle = (toolMessage: Pick<ChatMessage & { role: 'tool' }, 'name' | 'ty
 	// built-in title
 	else {
 		const toolName = t.name as BuiltinToolName
-		if (t.type === 'success') return titleOfBuiltinToolName[toolName].done
-		if (t.type === 'running_now') return titleOfBuiltinToolName[toolName].running
-		return titleOfBuiltinToolName[toolName].proposed
+		const titleConfig = titleOfBuiltinToolName[toolName]
+		if (!titleConfig) return 'Tool call'
+		if (t.type === 'success') return titleConfig.done
+		if (t.type === 'running_now') return titleConfig.running
+		return titleConfig.proposed
 	}
 }
 
@@ -1910,6 +1917,45 @@ const MCPToolWrapper = ({ toolMessage }: WrapperProps<string>) => {
 
 	return <ToolHeaderWrapper {...componentParams} />
 
+}
+
+const GenericBuiltinToolWrapper = ({ toolMessage }: WrapperProps<BuiltinToolName>) => {
+	const accessor = useAccessor()
+	const toolsService = accessor.get('IToolsService')
+	const title = getTitle(toolMessage)
+	const { desc1, desc1Info } = toolNameToDesc(toolMessage.name, toolMessage.params as any, accessor)
+	const icon = null
+
+	const isError = false
+	const isRejected = toolMessage.type === 'rejected'
+	const componentParams: ToolHeaderParams = { title, desc1, desc1Info, isError, icon, isRejected }
+
+	if (toolMessage.type === 'success') {
+		let rendered = ''
+		try {
+			const stringifyFn = (toolsService.stringOfResult as Record<string, ((params: unknown, result: unknown) => string) | undefined>)[toolMessage.name]
+			rendered = stringifyFn ? stringifyFn(toolMessage.params, toolMessage.result) : JSON.stringify(toolMessage.result, null, 2)
+		} catch {
+			rendered = JSON.stringify(toolMessage.result, null, 2)
+		}
+		componentParams.children = <ToolChildrenWrapper className='whitespace-pre text-nowrap overflow-auto text-sm'>
+			<div className='!select-text cursor-auto'>
+				<BlockCode initValue={`${rendered}`} language='text' />
+			</div>
+		</ToolChildrenWrapper>
+	} else if (toolMessage.type === 'tool_error') {
+		componentParams.bottomChildren = <BottomChildren title='Error'>
+			<CodeChildren>
+				{toolMessage.result}
+			</CodeChildren>
+		</BottomChildren>
+	} else if (toolMessage.type === 'tool_request') {
+		componentParams.children = <ToolChildrenWrapper className='text-sm'>
+			Awaiting approval.
+		</ToolChildrenWrapper>
+	}
+
+	return <ToolHeaderWrapper {...componentParams} />
 }
 
 type ResultWrapper<T extends ToolName> = (props: WrapperProps<T>) => React.ReactNode
@@ -2544,21 +2590,20 @@ const _ChatBubble = ({ threadId, chatMessage, currCheckpointIdx, isCommitted, me
 		const ToolResultWrapper = isBuiltInTool ? builtinToolNameToComponent[toolName]?.resultWrapper as ResultWrapper<ToolName>
 			: MCPToolWrapper as ResultWrapper<ToolName>
 
-		if (ToolResultWrapper)
-			return <>
+		const Wrapper = ToolResultWrapper ?? GenericBuiltinToolWrapper
+		return <>
+			<div className={`${isCheckpointGhost ? 'opacity-50' : ''}`}>
+				<Wrapper
+					toolMessage={chatMessage as any}
+					messageIdx={messageIdx}
+					threadId={threadId}
+				/>
+			</div>
+			{chatMessage.type === 'tool_request' ?
 				<div className={`${isCheckpointGhost ? 'opacity-50' : ''}`}>
-					<ToolResultWrapper
-						toolMessage={chatMessage}
-						messageIdx={messageIdx}
-						threadId={threadId}
-					/>
-				</div>
-				{chatMessage.type === 'tool_request' ?
-					<div className={`${isCheckpointGhost ? 'opacity-50 pointer-events-none' : ''}`}>
-						<ToolRequestAcceptRejectButtons toolName={chatMessage.name} />
-					</div> : null}
-			</>
-		return null
+					<ToolRequestAcceptRejectButtons toolName={chatMessage.name} />
+				</div> : null}
+		</>
 	}
 
 	else if (role === 'interrupted_streaming_tool') {
@@ -2849,7 +2894,7 @@ const EditToolSoFar = ({ toolCallSoFar, }: { toolCallSoFar: RawToolCallObj }) =>
 
 	const uri = toolCallSoFar.rawParams.uri ? URI.file(toolCallSoFar.rawParams.uri) : undefined
 
-	const title = titleOfBuiltinToolName[toolCallSoFar.name].proposed
+	const title = titleOfBuiltinToolName[toolCallSoFar.name]?.proposed ?? 'Tool call'
 
 	const uriDone = toolCallSoFar.doneParams.includes('uri')
 	const desc1 = <span className='flex items-center'>

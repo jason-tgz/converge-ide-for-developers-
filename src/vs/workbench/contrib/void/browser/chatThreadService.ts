@@ -16,7 +16,7 @@ import { AnthropicReasoning, getErrorMessage, RawToolCallObj, RawToolParamsObj }
 import { generateUuid } from '../../../../base/common/uuid.js';
 import { FeatureName, ModelSelection, ModelSelectionOptions } from '../common/voidSettingsTypes.js';
 import { IVoidSettingsService } from '../common/voidSettingsService.js';
-import { approvalTypeOfBuiltinToolName, BuiltinToolCallParams, ToolApprovalType, ToolCallParams, ToolName, ToolResult } from '../common/toolsServiceTypes.js';
+import { approvalTypeOfBuiltinToolName, BuiltinToolCallParams, BuiltinToolResultType, ToolApprovalType, ToolCallParams, ToolName, ToolResult } from '../common/toolsServiceTypes.js';
 import { IToolsService } from './toolsService.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { ILanguageFeaturesService } from '../../../../editor/common/services/languageFeatures.js';
@@ -607,10 +607,10 @@ class ChatThreadService extends Disposable implements IChatThreadService {
 		// YOLO mode is intentionally permissive for trusted sessions.
 		if (executionSafetyMode === 'yolo') return true
 
-		// Safe mode always requires explicit confirmation for terminal and MCP tools.
-		if (approvalType === 'terminal' || approvalType === 'MCP tools') return false
+		// MCP tools remain explicit in safe mode.
+		if (approvalType === 'MCP tools') return false
 
-		// Edits can still be optionally auto-approved in safe mode.
+		// In safe mode, built-in approval groups are user-configurable.
 		return !!autoApprove[approvalType]
 	}
 
@@ -631,6 +631,7 @@ class ChatThreadService extends Disposable implements IChatThreadService {
 		let toolParams: ToolCallParams<ToolName>
 		let toolResult: ToolResult<ToolName>
 		let toolResultStr: string
+		let extraToolContextForLLM = ''
 
 		// Check if it's a built-in tool
 		const isBuiltInTool = isABuiltinToolName(toolName)
@@ -729,6 +730,30 @@ class ChatThreadService extends Disposable implements IChatThreadService {
 			return {}
 		}
 
+		// 3.5 if terminal command timed out or failed, auto-read terminal once for better recovery context.
+		// This augments what the model sees without changing the original tool result object.
+		if (isBuiltInTool && (toolName === 'run_command' || toolName === 'run_persistent_command' || toolName === 'run_remote_command')) {
+			try {
+				const resultWithReason = toolResult as BuiltinToolResultType['run_command'] | BuiltinToolResultType['run_persistent_command'] | BuiltinToolResultType['run_remote_command']
+				const resolveReason = resultWithReason.resolveReason
+				const shouldAutoReadTerminal = resolveReason.type === 'timeout' || (resolveReason.type === 'done' && resolveReason.exitCode !== 0)
+
+				if (shouldAutoReadTerminal) {
+					const terminalId = toolName === 'run_persistent_command'
+						? (toolParams as BuiltinToolCallParams['run_persistent_command']).persistentTerminalId
+						: (toolParams as BuiltinToolCallParams['run_command'] | BuiltinToolCallParams['run_remote_command']).terminalId
+					const terminalReadRes = await this._toolsService.callTool.read_terminal({ terminalId })
+					const terminalReadResult = await Promise.resolve(terminalReadRes.result) as BuiltinToolResultType['read_terminal']
+					const terminalReadOutput = terminalReadResult.result
+					extraToolContextForLLM =
+						`\n\nAuto-read terminal output (terminal_id: ${terminalId}) because command ${resolveReason.type === 'timeout' ? 'timed out' : `exited with code ${resolveReason.exitCode}`}:\n` +
+						terminalReadOutput
+				}
+			} catch {
+				// Best-effort only; do not fail the original tool call if terminal read fails.
+			}
+		}
+
 		// 4. stringify the result to give to the LLM
 		try {
 			if (isBuiltInTool) {
@@ -738,6 +763,7 @@ class ChatThreadService extends Disposable implements IChatThreadService {
 			else {
 				toolResultStr = this._mcpService.stringifyResult(toolResult as RawMCPToolCall)
 			}
+			toolResultStr += extraToolContextForLLM
 		} catch (error) {
 			const errorMessage = this.toolErrMsgs.errWhenStringifying(error)
 			this._updateLatestTool(threadId, { role: 'tool', type: 'tool_error', params: toolParams, result: errorMessage, name: toolName, content: errorMessage, id: toolId, rawParams: opts.unvalidatedToolParams, mcpServerName })

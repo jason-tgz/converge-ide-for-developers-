@@ -311,6 +311,13 @@ export const builtinTools: {
 			cwd: { description: cwdHelper },
 		},
 	},
+	read_terminal: {
+		name: 'read_terminal',
+		description: `Reads the latest visible output from a terminal by ID. Use this to inspect logs/errors and decide what to do next after running commands.`,
+		params: {
+			terminal_id: { description: 'The terminal ID to read. For run_command, use the terminal_id returned in the result.' },
+		},
+	},
 
 	run_persistent_command: {
 		name: 'run_persistent_command',
@@ -348,7 +355,7 @@ export const builtinTools: {
 	},
 	run_remote_command: {
 		name: 'run_remote_command',
-		description: `Runs a command over SSH using an existing session (times out after ${MAX_TERMINAL_INACTIVE_TIME}s of inactivity).`,
+		description: `Runs a command over SSH using an existing session in non-interactive mode (times out after ${MAX_TERMINAL_INACTIVE_TIME}s of inactivity). If the remote command needs prompts/password input, it should fail fast instead of hanging.`,
 		params: {
 			session_id: { description: 'Session ID returned by open_ssh_session.' },
 			command: { description: 'The remote command to run.' },
@@ -519,6 +526,9 @@ ${directoryStr}
 		details.push(`When creating new files, prefer create_file_or_folder first and then rewrite_file to populate full contents.`)
 		details.push(`After any failed edit_file or rewrite_file call, immediately recover: re-read the file, narrow the change scope, and retry. Do not stop at the first failed edit.`)
 		details.push(`When asked to implement code, keep iterating until the code compiles logically and major lint/runtime issues introduced by your changes are addressed.`)
+		details.push(`For SSH/terminal work, prefer non-interactive commands that can run unattended. Avoid commands that prompt for passwords, host key confirmation, editor input, or TTY sessions.`)
+		details.push(`Use non-interactive patterns across shell operations: ssh/scp batch flags, rsync/scp for file transfer, package-manager yes/non-interactive flags, and explicit command flags instead of interactive shells.`)
+		details.push(`After running terminal commands, inspect output and adapt: if output is incomplete, times out, or errors are unclear, call read_terminal to fetch more logs before deciding next actions.`)
 	}
 
 	if (mode === 'gather') {

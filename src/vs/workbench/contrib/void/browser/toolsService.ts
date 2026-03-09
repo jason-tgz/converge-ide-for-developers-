@@ -48,6 +48,61 @@ const validateCommandString = (value: unknown) => {
 
 const shellEscapeSingle = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`
 
+const NON_INTERACTIVE_ENV_PREFIX = 'env CI=1 NONINTERACTIVE=1 GIT_TERMINAL_PROMPT=0 DEBIAN_FRONTEND=noninteractive HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1 PIP_DISABLE_PIP_VERSION_CHECK=1'
+
+const ensureSshFlags = (segment: string) => {
+	if (!/^\s*ssh\b/.test(segment)) return segment
+	if (/\bBatchMode=/.test(segment)) return segment
+	return segment.replace(/^\s*ssh\b/, 'ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10')
+}
+
+const ensureScpFlags = (segment: string) => {
+	if (!/^\s*scp\b/.test(segment)) return segment
+	if (/\s-B(\s|$)/.test(segment)) return segment
+	return segment.replace(/^\s*scp\b/, 'scp -B -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10')
+}
+
+const normalizeSegmentForNonInteractive = (segment: string) => {
+	let normalized = segment.trim()
+	if (!normalized) return normalized
+
+	// Known interactive full-screen programs should not be used in agent command flows.
+	if (/^(vim|nvim|nano|less|more|man|top|htop|watch|tmux|screen)\b/i.test(normalized)) {
+		throw new Error(`Interactive command "${normalized.split(/\s+/)[0]}" is not allowed here. Use a non-interactive alternative.`)
+	}
+	if (/^\s*sftp\b/i.test(normalized) && !/\s-b\s+/i.test(normalized)) {
+		throw new Error('sftp must run in batch mode. Use "sftp -b <batch_file>" for non-interactive execution.')
+	}
+
+	normalized = ensureSshFlags(normalized)
+	normalized = ensureScpFlags(normalized)
+
+	// Package manager/installers: make common operations non-interactive.
+	if (/\bapt(-get)?\s+(install|remove|upgrade|dist-upgrade)\b/i.test(normalized) && !/\s(-y|--yes)\b/i.test(normalized)) normalized += ' -y'
+	if (/\b(dnf|yum)\s+(install|remove|update|upgrade)\b/i.test(normalized) && !/\s(-y|--assumeyes)\b/i.test(normalized)) normalized += ' -y'
+	if (/\bzypper\s+(install|remove|update|up)\b/i.test(normalized) && !/\s(-n|--non-interactive)\b/i.test(normalized)) normalized += ' -n'
+	if (/\bpacman\s+-[SUR]\b/i.test(normalized) && !/\s--noconfirm\b/i.test(normalized)) normalized += ' --noconfirm'
+	if (/\bpip(3)?\s+(install|uninstall)\b/i.test(normalized) && !/\s--no-input\b/i.test(normalized)) normalized += ' --no-input'
+	if (/\bnpm\s+init\b/i.test(normalized) && !/\s(-y|--yes)\b/i.test(normalized)) normalized += ' -y'
+	if (/\byarn\s+init\b/i.test(normalized) && !/\s(-y|--yes)\b/i.test(normalized)) normalized += ' -y'
+	if (/\bpnpm\s+init\b/i.test(normalized) && !/\s(-y|--yes)\b/i.test(normalized)) normalized += ' -y'
+
+	return normalized
+}
+
+const normalizeCommandForNonInteractiveOps = (command: string) => {
+	const parts = command.split(/(\&\&|\|\||;)/)
+	const normalized = parts
+		.map(part => {
+			if (part === '&&' || part === '||' || part === ';') return part
+			return normalizeSegmentForNonInteractive(part)
+		})
+		.join(' ')
+		.replace(/\s+/g, ' ')
+		.trim()
+	return `${NON_INTERACTIVE_ENV_PREFIX} ${normalized}`.trim()
+}
+
 
 // We are NOT checking to make sure in workspace
 const validateURI = (uriStr: unknown) => {
@@ -287,14 +342,19 @@ export class ToolsService implements IToolsService {
 
 			run_command: (params: RawToolParamsObj) => {
 				const { command: commandUnknown, cwd: cwdUnknown } = params
-				const command = validateCommandString(commandUnknown)
+				const command = normalizeCommandForNonInteractiveOps(validateCommandString(commandUnknown))
 				const cwd = validateOptionalStr('cwd', cwdUnknown)
 				const terminalId = generateUuid()
 				return { command, cwd, terminalId }
 			},
+			read_terminal: (params: RawToolParamsObj) => {
+				const { terminal_id: terminalIdUnknown } = params
+				const terminalId = validateProposedTerminalId(terminalIdUnknown)
+				return { terminalId }
+			},
 			run_persistent_command: (params: RawToolParamsObj) => {
 				const { command: commandUnknown, persistent_terminal_id: persistentTerminalIdUnknown } = params;
-				const command = validateCommandString(commandUnknown);
+				const command = normalizeCommandForNonInteractiveOps(validateCommandString(commandUnknown));
 				const persistentTerminalId = validateProposedTerminalId(persistentTerminalIdUnknown)
 				return { command, persistentTerminalId };
 			},
@@ -317,7 +377,7 @@ export class ToolsService implements IToolsService {
 			},
 			run_remote_command: (params: RawToolParamsObj) => {
 				const sessionId = validateStr('session_id', params.session_id).trim();
-				const command = validateCommandString(params.command);
+				const command = normalizeCommandForNonInteractiveOps(validateCommandString(params.command));
 				const cwd = validateOptionalStr('cwd', params.cwd);
 				const terminalId = generateUuid();
 				return { sessionId, command, cwd, terminalId };
@@ -490,6 +550,10 @@ export class ToolsService implements IToolsService {
 				const { resPromise, interrupt } = await this.terminalToolService.runCommand(command, { type: 'temporary', cwd, terminalId })
 				return { result: resPromise, interruptTool: interrupt }
 			},
+			read_terminal: async ({ terminalId }) => {
+				const result = await this.terminalToolService.readTerminal(terminalId)
+				return { result: { result } }
+			},
 			run_persistent_command: async ({ command, persistentTerminalId }) => {
 				const { resPromise, interrupt } = await this.terminalToolService.runCommand(command, { type: 'persistent', persistentTerminalId })
 				return { result: resPromise, interruptTool: interrupt }
@@ -516,7 +580,9 @@ export class ToolsService implements IToolsService {
 				const target = this.remoteExecutionService.sshTarget(session);
 				const portPart = session.port ? `-p ${session.port} ` : '';
 				const remoteCommand = cwd ? `cd ${shellEscapeSingle(cwd)} && ${command}` : command;
-				const sshCommand = `ssh ${portPart}${shellEscapeSingle(target)} ${shellEscapeSingle(remoteCommand)}`;
+				// Force SSH calls to be non-interactive so agent runs fail fast instead of hanging on prompts.
+				const nonInteractiveOpts = '-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10';
+				const sshCommand = `ssh ${nonInteractiveOpts} ${portPart}${shellEscapeSingle(target)} ${shellEscapeSingle(remoteCommand)}`;
 				const { resPromise, interrupt } = await this.terminalToolService.runCommand(sshCommand, { type: 'temporary', cwd: null, terminalId });
 				return {
 					result: resPromise.then(res => ({ ...res, target })),
@@ -644,13 +710,16 @@ export class ToolsService implements IToolsService {
 				const { resolveReason, result: result_, } = result
 				// success
 				if (resolveReason.type === 'done') {
-					return `${result_}\n(exit code ${resolveReason.exitCode})`
+					return `${result_}\n(exit code ${resolveReason.exitCode})${params.terminalId ? `\nterminal_id: ${params.terminalId}` : ''}`
 				}
 				// normal command
 				if (resolveReason.type === 'timeout') {
-					return `${result_}\nTerminal command ran, but was automatically killed by convergeIDE after ${MAX_TERMINAL_INACTIVE_TIME}s of inactivity and did not finish successfully. To try with more time, open a persistent terminal and run the command there.`
+					return `${result_}\nTerminal command ran, but was automatically killed by convergeIDE after ${MAX_TERMINAL_INACTIVE_TIME}s of inactivity and did not finish successfully. To try with more time, open a persistent terminal and run the command there.\nterminal_id: ${params.terminalId}`
 				}
 				throw new Error(`Unexpected internal error: Terminal command did not resolve with a valid reason.`)
+			},
+			read_terminal: (params, result) => {
+				return `Terminal ${params.terminalId} output:\n${result.result}`
 			},
 
 			run_persistent_command: (params, result) => {
